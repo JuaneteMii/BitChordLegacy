@@ -469,6 +469,11 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             ])
         } else {
             // iPhone Portrait Apple Music Layout
+            let artworkStage = UILayoutGuide()
+            view.addLayoutGuide(artworkStage)
+            let preferredArtWidth = artworkContainer.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -52)
+            preferredArtWidth.priority = UILayoutPriority(999)
+
             NSLayoutConstraint.activate([
                 compactHeader.topAnchor.constraint(equalTo: grabberPill.bottomAnchor, constant: 12),
                 compactHeader.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 24),
@@ -493,11 +498,17 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 compactArtist.trailingAnchor.constraint(equalTo: compactTitle.trailingAnchor),
                 compactArtist.topAnchor.constraint(equalTo: compactTitle.bottomAnchor, constant: 2),
 
-                artworkContainer.topAnchor.constraint(equalTo: grabberPill.bottomAnchor, constant: 26),
-                artworkContainer.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+                artworkStage.topAnchor.constraint(equalTo: grabberPill.bottomAnchor, constant: 16),
+                artworkStage.bottomAnchor.constraint(equalTo: trackInfoStack.topAnchor, constant: -18),
+                artworkStage.leadingAnchor.constraint(equalTo: safe.leadingAnchor),
+                artworkStage.trailingAnchor.constraint(equalTo: safe.trailingAnchor),
+
+                artworkContainer.centerXAnchor.constraint(equalTo: artworkStage.centerXAnchor),
+                artworkContainer.centerYAnchor.constraint(equalTo: artworkStage.centerYAnchor),
+                preferredArtWidth,
                 artworkContainer.widthAnchor.constraint(lessThanOrEqualTo: safe.widthAnchor, constant: -52),
                 artworkContainer.heightAnchor.constraint(equalTo: artworkContainer.widthAnchor),
-                artworkContainer.heightAnchor.constraint(lessThanOrEqualTo: safe.heightAnchor, multiplier: 0.43),
+                artworkContainer.heightAnchor.constraint(lessThanOrEqualTo: artworkStage.heightAnchor),
 
                 queueHeaderBar.topAnchor.constraint(equalTo: compactHeader.bottomAnchor, constant: 12),
                 queueHeaderBar.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 24),

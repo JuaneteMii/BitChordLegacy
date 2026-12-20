@@ -53,14 +53,20 @@ struct Track: Codable, Equatable, Hashable {
     }
 
     var highResArtworkURL: URL? {
-        guard let str = artworkURLString else { return nil }
-        // Upgrade Google/YouTube Music thumbnail dimensions (e.g. w120-h120 -> w800-h800)
-        let upgraded = str
-            .replacingOccurrences(of: "w60-h60", with: "w800-h800")
-            .replacingOccurrences(of: "w120-h120", with: "w800-h800")
-            .replacingOccurrences(of: "w226-h226", with: "w800-h800")
-            .replacingOccurrences(of: "=s120", with: "=s800")
-        return URL(string: upgraded) ?? URL(string: str)
+        guard var str = artworkURLString else { return nil }
+        // Upgrade any Google/YouTube Music =wNNN-hNNN thumbnail to crisp 1000x1000 HD
+        if let regex = try? NSRegularExpression(pattern: "w\\d+-h\\d+", options: []) {
+            str = regex.stringByReplacingMatches(in: str, options: [], range: NSRange(location: 0, length: (str as NSString).length), withTemplate: "w1000-h1000")
+        }
+        if let sRegex = try? NSRegularExpression(pattern: "=s\\d+", options: []) {
+            str = sRegex.stringByReplacingMatches(in: str, options: [], range: NSRange(location: 0, length: (str as NSString).length), withTemplate: "=s1000")
+        }
+        // Upgrade JioSaavn thumbnails to 500x500 HD
+        str = str
+            .replacingOccurrences(of: "_50x50", with: "_500x500")
+            .replacingOccurrences(of: "_150x150", with: "_500x500")
+            .replacingOccurrences(of: "/mqdefault.jpg", with: "/sddefault.jpg")
+        return URL(string: str) ?? URL(string: artworkURLString ?? "")
     }
 
     var formattedDuration: String {
