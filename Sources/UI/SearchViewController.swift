@@ -240,8 +240,13 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UITable
             AudioPlayerManager.shared.play(track: tracks[indexPath.row], queue: tracks, startIndex: indexPath.row)
         case .collections:
             let col = collections[indexPath.row]
-            let detail = CollectionDetailViewController(collection: col)
-            navigationController?.pushViewController(detail, animated: true)
+            if col.kind == .artist || col.id.hasPrefix("UC") {
+                let vc = ArtistDetailViewController(browseId: col.id, name: col.title, artworkURL: col.artworkURL)
+                navigationController?.pushViewController(vc, animated: true)
+            } else {
+                let detail = CollectionDetailViewController(collection: col)
+                navigationController?.pushViewController(detail, animated: true)
+            }
         }
     }
 }

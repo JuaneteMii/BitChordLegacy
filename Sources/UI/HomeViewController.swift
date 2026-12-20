@@ -15,6 +15,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     private var shelves: [HomeShelf] = []
     private var accountPlaylists: [MusicCollection] = []
+    private var accountHistory: [Track] = []
 
     private var moods: [(en: String, es: String, query: String?)] {
         return [
@@ -39,7 +40,16 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         NotificationCenter.default.addObserver(self, selector: #selector(reloadVisible), name: .playerStateDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(loadHome), name: .authStateDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(handleLanguageChanged), name: .languageDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: .themeDidChange, object: nil)
         loadHome()
+    }
+
+    @objc private func applyTheme() {
+        view.backgroundColor = Theme.background
+        tableView.backgroundColor = Theme.background
+        tableView.tableHeaderView?.backgroundColor = Theme.background
+        styleMoodButtons()
+        tableView.reloadData()
     }
 
     private func setupMoodHeader() {
@@ -144,6 +154,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         tableView.register(TrackTableViewCell.self, forCellReuseIdentifier: TrackTableViewCell.reuseId)
         tableView.register(CollectionShelfTableCell.self, forCellReuseIdentifier: CollectionShelfTableCell.reuseId)
         tableView.register(TrackCarouselTableCell.self, forCellReuseIdentifier: TrackCarouselTableCell.reuseId)
+        tableView.register(HeroTopPicksTableCell.self, forCellReuseIdentifier: HeroTopPicksTableCell.reuseId)
 
         refreshControl.tintColor = Theme.accent
         refreshControl.addTarget(self, action: #selector(loadHome), for: .valueChanged)
@@ -206,12 +217,14 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
         if AuthStore.shared.isSignedIn {
             group.enter()
-            InnerTubeClient.shared.fetchAccountPlaylists { [weak self] cols in
-                self?.accountPlaylists = cols
+            InnerTubeClient.shared.fetchAccountLibrary { [weak self] lib in
+                self?.accountPlaylists = lib.playlists
+                self?.accountHistory = lib.history
                 group.leave()
             }
         } else {
             accountPlaylists = []
+            accountHistory = []
         }
 
         group.notify(queue: .main) { [weak self] in
@@ -226,6 +239,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     // MARK: - Sections Model
 
     private enum HomeSection {
+        case topPicksHero([MusicCollection])
         case recentCarousel([Track])
         case accountPlaylists([MusicCollection])
         case remoteShelf(HomeShelf)
@@ -233,8 +247,13 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     private var sections: [HomeSection] {
         var list: [HomeSection] = []
-        if !LibraryStore.shared.recentlyPlayed.isEmpty {
-            list.append(.recentCarousel(Array(LibraryStore.shared.recentlyPlayed.prefix(12))))
+        let heroCandidates = !accountPlaylists.isEmpty ? accountPlaylists : (shelves.first(where: { !$0.collections.isEmpty })?.collections ?? [])
+        if !heroCandidates.isEmpty {
+            list.append(.topPicksHero(Array(heroCandidates.prefix(10))))
+        }
+        let combinedRecent = !accountHistory.isEmpty ? accountHistory : LibraryStore.shared.recentlyPlayed
+        if !combinedRecent.isEmpty {
+            list.append(.recentCarousel(Array(combinedRecent.prefix(12))))
         }
         if !accountPlaylists.isEmpty {
             list.append(.accountPlaylists(accountPlaylists))
@@ -259,8 +278,10 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         label.textColor = Theme.textPrimary
 
         switch sections[section] {
+        case .topPicksHero:
+            label.text = L10n.t("Top Picks", "Selección destacada")
         case .recentCarousel:
-            label.text = L10n.t("Listen Again", "Volver a escuchar")
+            label.text = L10n.t("Recently Played", "Escuchado recientemente")
         case .accountPlaylists:
             label.text = L10n.t("Your YouTube Music", "Tu YouTube Music")
         case .remoteShelf(let shelf):
@@ -283,6 +304,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch sections[section] {
+        case .topPicksHero: return 1
         case .recentCarousel: return 1
         case .accountPlaylists: return 1
         case .remoteShelf(let shelf):
@@ -293,8 +315,25 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         }
     }
 
+    private func openCollection(_ col: MusicCollection) {
+        if col.kind == .artist || col.id.hasPrefix("UC") {
+            let vc = ArtistDetailViewController(browseId: col.id, name: col.title, artworkURL: col.artworkURL)
+            navigationController?.pushViewController(vc, animated: true)
+        } else {
+            let detail = CollectionDetailViewController(collection: col)
+            navigationController?.pushViewController(detail, animated: true)
+        }
+    }
+
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         switch sections[indexPath.section] {
+        case .topPicksHero(let cols):
+            let cell = tableView.dequeueReusableCell(withIdentifier: HeroTopPicksTableCell.reuseId, for: indexPath) as! HeroTopPicksTableCell
+            cell.configure(with: cols) { [weak self] col in
+                self?.openCollection(col)
+            }
+            return cell
+
         case .recentCarousel(let tracks):
             let cell = tableView.dequeueReusableCell(withIdentifier: TrackCarouselTableCell.reuseId, for: indexPath) as! TrackCarouselTableCell
             cell.configure(with: tracks) { idx in
@@ -305,8 +344,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         case .accountPlaylists(let cols):
             let cell = tableView.dequeueReusableCell(withIdentifier: CollectionShelfTableCell.reuseId, for: indexPath) as! CollectionShelfTableCell
             cell.configure(with: cols) { [weak self] col in
-                let detail = CollectionDetailViewController(collection: col)
-                self?.navigationController?.pushViewController(detail, animated: true)
+                self?.openCollection(col)
             }
             return cell
 
@@ -323,8 +361,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             }
             let cell = tableView.dequeueReusableCell(withIdentifier: CollectionShelfTableCell.reuseId, for: indexPath) as! CollectionShelfTableCell
             cell.configure(with: shelf.collections) { [weak self] col in
-                let detail = CollectionDetailViewController(collection: col)
-                self?.navigationController?.pushViewController(detail, animated: true)
+                self?.openCollection(col)
             }
             return cell
         }
@@ -333,7 +370,9 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
         let isPad = UIDevice.current.userInterfaceIdiom == .pad
         let cardHeight: CGFloat = isPad ? 236 : 210
+        let heroHeight: CGFloat = isPad ? 330 : 284
         switch sections[indexPath.section] {
+        case .topPicksHero: return heroHeight
         case .recentCarousel: return cardHeight
         case .accountPlaylists: return cardHeight
         case .remoteShelf(let shelf):
@@ -349,6 +388,141 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             if indexPath.row < trackCount {
                 AudioPlayerManager.shared.play(track: shelf.tracks[indexPath.row], queue: shelf.tracks, startIndex: indexPath.row)
             }
+        }
+    }
+}
+
+// MARK: - Apple Music "Top Picks" Tall Hero Cards
+
+private final class HeroTopPicksTableCell: UITableViewCell, UICollectionViewDataSource, UICollectionViewDelegate {
+    static let reuseId = "HeroTopPicksTableCell"
+
+    private let collectionView: UICollectionView
+    private var items: [MusicCollection] = []
+    private var onSelect: ((MusicCollection) -> Void)?
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        let layout = UICollectionViewFlowLayout()
+        layout.scrollDirection = .horizontal
+        layout.itemSize = isPad ? CGSize(width: 248, height: 314) : CGSize(width: 214, height: 270)
+        layout.minimumLineSpacing = 14
+        layout.sectionInset = UIEdgeInsets(top: 4, left: 16, bottom: 8, right: 16)
+        collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+
+        backgroundColor = .clear
+        contentView.backgroundColor = .clear
+        selectionStyle = .none
+
+        collectionView.translatesAutoresizingMaskIntoConstraints = false
+        collectionView.backgroundColor = .clear
+        collectionView.showsHorizontalScrollIndicator = false
+        collectionView.dataSource = self
+        collectionView.delegate = self
+        collectionView.register(HeroCardCell.self, forCellWithReuseIdentifier: HeroCardCell.reuseId)
+        contentView.addSubview(collectionView)
+
+        NSLayoutConstraint.activate([
+            collectionView.topAnchor.constraint(equalTo: contentView.topAnchor),
+            collectionView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            collectionView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            collectionView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(with collections: [MusicCollection], onSelect: @escaping (MusicCollection) -> Void) {
+        self.items = collections
+        self.onSelect = onSelect
+        collectionView.reloadData()
+    }
+
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int { items.count }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: HeroCardCell.reuseId, for: indexPath) as! HeroCardCell
+        cell.configure(with: items[indexPath.item])
+        return cell
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        onSelect?(items[indexPath.item])
+    }
+}
+
+private final class HeroCardCell: UICollectionViewCell {
+    static let reuseId = "HeroCardCell"
+
+    private let imageView = UIImageView()
+    private let captionBlur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+    private let titleLabel = UILabel()
+    private let subtitleLabel = UILabel()
+    private var task: URLSessionDataTask?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        contentView.layer.cornerRadius = 14
+        contentView.clipsToBounds = true
+        contentView.backgroundColor = Theme.surface
+
+        imageView.translatesAutoresizingMaskIntoConstraints = false
+        imageView.contentMode = .scaleAspectFill
+        imageView.clipsToBounds = true
+
+        captionBlur.translatesAutoresizingMaskIntoConstraints = false
+
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.font = UIFont.systemFont(ofSize: 15, weight: .bold)
+        titleLabel.textColor = .white
+        titleLabel.textAlignment = .center
+
+        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
+        subtitleLabel.font = UIFont.systemFont(ofSize: 12, weight: .medium)
+        subtitleLabel.textColor = UIColor(white: 1.0, alpha: 0.78)
+        subtitleLabel.textAlignment = .center
+
+        contentView.addSubview(imageView)
+        contentView.addSubview(captionBlur)
+        captionBlur.contentView.addSubview(titleLabel)
+        captionBlur.contentView.addSubview(subtitleLabel)
+
+        NSLayoutConstraint.activate([
+            imageView.topAnchor.constraint(equalTo: contentView.topAnchor),
+            imageView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            imageView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            imageView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+
+            captionBlur.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            captionBlur.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            captionBlur.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            captionBlur.heightAnchor.constraint(equalToConstant: 62),
+
+            titleLabel.topAnchor.constraint(equalTo: captionBlur.contentView.topAnchor, constant: 12),
+            titleLabel.leadingAnchor.constraint(equalTo: captionBlur.contentView.leadingAnchor, constant: 12),
+            titleLabel.trailingAnchor.constraint(equalTo: captionBlur.contentView.trailingAnchor, constant: -12),
+
+            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 2),
+            subtitleLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+            subtitleLabel.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        task?.cancel()
+        imageView.image = IconFactory.image(.musicNote, size: 36, color: Theme.textTertiary)
+    }
+
+    func configure(with col: MusicCollection) {
+        titleLabel.text = col.title
+        subtitleLabel.text = col.subtitle
+        imageView.image = IconFactory.image(.musicNote, size: 36, color: Theme.textTertiary)
+        task = ImageLoader.shared.load(col.artworkURL) { [weak self] img in
+            if let img = img { self?.imageView.image = img }
         }
     }
 }

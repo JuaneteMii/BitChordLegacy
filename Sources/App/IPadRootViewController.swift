@@ -106,6 +106,7 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
     private func observeNotifications() {
         NotificationCenter.default.addObserver(self, selector: #selector(reloadSidebar), name: .libraryDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reloadSidebar), name: .languageDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: .themeDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(loadSidebarPlaylists), name: .authStateDidChange, object: nil)
         NotificationCenter.default.addObserver(forName: .playerErrorDidOccur, object: nil, queue: .main) { [weak self] note in
             let message = (note.object as? String) ?? "Playback error"
@@ -113,6 +114,14 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
             alert.addAction(UIAlertAction(title: "OK", style: .default))
             self?.present(alert, animated: true)
         }
+    }
+
+    @objc private func applyTheme() {
+        view.backgroundColor = Theme.background
+        contentContainer.backgroundColor = Theme.background
+        sidebarView.backgroundColor = Theme.isLight ? UIColor(red: 0.95, green: 0.95, blue: 0.97, alpha: 1.0) : UIColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 1.0)
+        dividerView.backgroundColor = Theme.separator
+        sidebarTableView.reloadData()
     }
 
     @objc private func reloadSidebar() {

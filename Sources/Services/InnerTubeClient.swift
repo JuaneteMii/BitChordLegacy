@@ -94,11 +94,15 @@ final class InnerTubeClient {
         if let visitor = AuthStore.shared.session?.visitorData ?? cachedVisitorData {
             client["visitorData"] = visitor
         }
-        var ctx: [String: Any] = ["client": client]
+        var user: [String: Any] = ["lockedSafetyMode": false]
         if let dataSyncId = AuthStore.shared.session?.dataSyncId, !dataSyncId.isEmpty {
-            ctx["user"] = ["onBehalfOfUser": dataSyncId]
+            user["onBehalfOfUser"] = dataSyncId
         }
-        return ctx
+        return [
+            "client": client,
+            "user": user,
+            "request": ["useSsl": true]
+        ]
     }
 
     private func webRemixHeaders() -> [String: String] {
@@ -107,6 +111,7 @@ final class InnerTubeClient {
             "Content-Type": "application/json",
             "User-Agent": webUserAgent,
             "Origin": "https://music.youtube.com",
+            "X-Origin": "https://music.youtube.com",
             "Referer": "https://music.youtube.com/",
             "X-YouTube-Client-Name": "67",
             "X-YouTube-Client-Version": version
@@ -156,19 +161,175 @@ final class InnerTubeClient {
             DispatchQueue.main.async { completion([]) }
             return
         }
+        fetchBrowseCollections(browseId: "FEmusic_liked_playlists", completion: completion)
+    }
+
+    /// Fetches the complete signed-in YouTube Music library (Playlists, Albums, Artists, Liked Songs, History).
+    func fetchAccountLibrary(completion: @escaping (AccountLibraryData) -> Void) {
+        guard AuthStore.shared.isSignedIn else {
+            DispatchQueue.main.async {
+                completion(AccountLibraryData(playlists: [], albums: [], artists: [], likedSongs: [], history: []))
+            }
+            return
+        }
+
+        let group = DispatchGroup()
+        var playlists: [MusicCollection] = []
+        var albums: [MusicCollection] = []
+        var artists: [MusicCollection] = []
+        var likedSongs: [Track] = []
+        var history: [Track] = []
+
+        group.enter()
+        fetchBrowseCollections(browseId: "FEmusic_liked_playlists") { cols in
+            playlists = cols
+            group.leave()
+        }
+
+        group.enter()
+        fetchBrowseCollections(browseId: "FEmusic_liked_albums") { cols in
+            albums = cols
+            group.leave()
+        }
+
+        group.enter()
+        fetchBrowseCollections(browseId: "FEmusic_library_corpus_track_artists") { cols in
+            artists = cols
+            group.leave()
+        }
+
+        group.enter()
+        fetchCollection(browseId: "FEmusic_liked_videos") { _, _, _, tracks, _ in
+            likedSongs = tracks
+            group.leave()
+        }
+
+        group.enter()
+        fetchCollection(browseId: "FEmusic_history") { _, _, _, tracks, _ in
+            history = tracks
+            group.leave()
+        }
+
+        group.notify(queue: .main) {
+            completion(AccountLibraryData(
+                playlists: playlists,
+                albums: albums,
+                artists: artists,
+                likedSongs: likedSongs,
+                history: history
+            ))
+        }
+    }
+
+    private func fetchBrowseCollections(browseId: String, completion: @escaping ([MusicCollection]) -> Void) {
         let body: [String: Any] = [
             "context": webRemixContext(),
-            "browseId": "FEmusic_liked_playlists"
+            "browseId": browseId
         ]
         postJSON(urlString: "\(musicBaseURL)/browse?prettyPrint=false", body: body, headers: webRemixHeaders()) { json, _ in
             guard let json = json else {
                 DispatchQueue.main.async { completion([]) }
                 return
             }
+            var cols: [MusicCollection] = []
+            var seen = Set<String>()
+
             var twoRows: [[String: Any]] = []
             self.collectDictionaries(in: json, matchingKey: "musicTwoRowItemRenderer", into: &twoRows)
-            let cols = twoRows.compactMap { self.parseCollectionFromTwoRowItem($0) }
+            for item in twoRows {
+                if let col = self.parseCollectionFromTwoRowItem(item), !seen.contains(col.id) {
+                    seen.insert(col.id)
+                    cols.append(col)
+                }
+            }
+
+            var listItems: [[String: Any]] = []
+            self.collectDictionaries(in: json, matchingKey: "musicResponsiveListItemRenderer", into: &listItems)
+            for item in listItems {
+                if let col = self.parseCollectionFromResponsiveItem(item), !seen.contains(col.id) {
+                    seen.insert(col.id)
+                    cols.append(col)
+                }
+            }
+
             DispatchQueue.main.async { completion(cols) }
+        }
+    }
+
+    // MARK: - Artist Profile (Top Songs, Albums, Singles, Videos, Related Artists)
+
+    func fetchArtistProfile(browseId: String, completion: @escaping (ArtistProfile?, Error?) -> Void) {
+        let body: [String: Any] = [
+            "context": webRemixContext(),
+            "browseId": browseId
+        ]
+        postJSON(urlString: "\(musicBaseURL)/browse?prettyPrint=false", body: body, headers: webRemixHeaders()) { json, error in
+            if let error = error {
+                DispatchQueue.main.async { completion(nil, error) }
+                return
+            }
+            guard let json = json else {
+                DispatchQueue.main.async { completion(nil, nil) }
+                return
+            }
+
+            var headers: [[String: Any]] = []
+            self.collectDictionaries(in: json, matchingKey: "musicImmersiveHeaderRenderer", into: &headers)
+            self.collectDictionaries(in: json, matchingKey: "musicVisualHeaderRenderer", into: &headers)
+            self.collectDictionaries(in: json, matchingKey: "musicResponsiveHeaderRenderer", into: &headers)
+
+            let header = headers.first
+            let name = self.extractText(from: header?["title"]) ?? "Artist"
+            let desc = self.extractText(from: header?["description"])
+            let subs = self.extractText(from: header?["subscriptionButton"])
+            let artwork = self.extractBestThumbnail(from: header?["thumbnail"]) ?? self.extractBestThumbnail(from: header?["foregroundThumbnail"])
+
+            // Top songs from musicShelfRenderer
+            var topSongs: [Track] = []
+            var seenSongIDs = Set<String>()
+            var listShelves: [[String: Any]] = []
+            self.collectDictionaries(in: json, matchingKey: "musicShelfRenderer", into: &listShelves)
+            for shelf in listShelves {
+                guard let contents = shelf["contents"] as? [[String: Any]] else { continue }
+                for item in contents {
+                    if let listItem = item["musicResponsiveListItemRenderer"] as? [String: Any],
+                       let track = self.parseTrackFromResponsiveItem(listItem, fallbackArtist: name, fallbackArtwork: artwork),
+                       !seenSongIDs.contains(track.id) {
+                        seenSongIDs.insert(track.id)
+                        topSongs.append(track)
+                    }
+                }
+            }
+
+            // Albums, Singles & EPs, Videos, Fans Might Also Like from musicCarouselShelfRenderer
+            var shelves: [HomeShelf] = []
+            var carousels: [[String: Any]] = []
+            self.collectDictionaries(in: json, matchingKey: "musicCarouselShelfRenderer", into: &carousels)
+            for carousel in carousels {
+                let title = self.extractText(from: carousel["header"]) ?? "Releases"
+                guard let contents = carousel["contents"] as? [[String: Any]] else { continue }
+                var cols: [MusicCollection] = []
+                for item in contents {
+                    if let twoRow = item["musicTwoRowItemRenderer"] as? [String: Any],
+                       let col = self.parseCollectionFromTwoRowItem(twoRow) {
+                        cols.append(col)
+                    }
+                }
+                if !cols.isEmpty {
+                    shelves.append(HomeShelf(title: title, tracks: [], collections: cols))
+                }
+            }
+
+            let profile = ArtistProfile(
+                id: browseId,
+                name: name,
+                description: desc,
+                subscribers: subs,
+                artworkURLString: artwork,
+                topSongs: topSongs,
+                shelves: shelves
+            )
+            DispatchQueue.main.async { completion(profile, nil) }
         }
     }
 

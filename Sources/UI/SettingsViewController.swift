@@ -27,6 +27,14 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .libraryDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .authStateDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .languageDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: .themeDidChange, object: nil)
+    }
+
+    @objc private func applyTheme() {
+        view.backgroundColor = Theme.background
+        tableView.backgroundColor = Theme.background
+        tableView.separatorColor = Theme.separator
+        tableView.reloadData()
     }
 
     private func applyLocalizedTitle() {
@@ -39,16 +47,18 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     }
 
     func numberOfSections(in tableView: UITableView) -> Int {
-        return 6
+        return 8
     }
 
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         switch section {
         case 0: return L10n.t("YouTube Music Account", "Cuenta de YouTube Music")
-        case 1: return L10n.t("Audio Quality", "Calidad de Audio")
-        case 2: return L10n.t("Addons & Lossless Servers", "Addons y Servidores Lossless")
-        case 3: return L10n.t("Language", "Idioma")
-        case 4: return L10n.t("Storage", "Almacenamiento")
+        case 1: return L10n.t("Playback & Covers", "Reproducción y Portadas")
+        case 2: return L10n.t("Audio Quality", "Calidad de Audio")
+        case 3: return L10n.t("Addons & Lossless Servers", "Addons y Servidores Lossless")
+        case 4: return L10n.t("Appearance", "Apariencia")
+        case 5: return L10n.t("Language", "Idioma")
+        case 6: return L10n.t("Storage", "Almacenamiento")
         default: return L10n.t("About", "Acerca de")
         }
     }
@@ -56,11 +66,11 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         if section == 0 {
             return L10n.t(
-                "Sign in to sync your personalized Home feed and YouTube Music playlists.",
-                "Inicia sesión para sincronizar tu Inicio y tus Playlists de YouTube Music."
+                "Sign in to sync your personalized Home feed, Liked Music, History, Albums, Artists, and YouTube Music playlists.",
+                "Inicia sesión para sincronizar tu Inicio, Canciones que te gustan, Historial, Álbumes, Artistas y Playlists de YouTube Music."
             )
         }
-        if section == 2 {
+        if section == 3 {
             return L10n.t(
                 "JioSaavn upgrades matching tracks to 320 kbps AAC. If a song doesn't match, tap the quality badge in Now Playing to load the original YouTube audio.",
                 "JioSaavn mejora las canciones compatibles a 320 kbps AAC. Si una canción no coincide, toca la insignia de calidad en el reproductor para cargar el audio original de YouTube."
@@ -72,10 +82,12 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
         case 0: return AuthStore.shared.isSignedIn ? 2 : 1
-        case 1: return AudioQualityPreference.allCases.count
-        case 2: return 1 + LibraryStore.shared.externalSources.count + 1 // JioSaavn + custom sources + Add button
-        case 3: return AppLanguage.allCases.count
-        case 4: return 1
+        case 1: return 2
+        case 2: return AudioQualityPreference.allCases.count
+        case 3: return 1 + LibraryStore.shared.externalSources.count + 1
+        case 4: return AppAppearanceMode.allCases.count
+        case 5: return AppLanguage.allCases.count
+        case 6: return 1
         default: return 2
         }
     }
@@ -111,6 +123,29 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         }
 
         if indexPath.section == 1 {
+            let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "PlaybackToggleCell")
+            cell.backgroundColor = Theme.surface
+            cell.selectionStyle = .none
+            cell.textLabel?.textColor = Theme.textPrimary
+            cell.detailTextLabel?.textColor = Theme.textSecondary
+            let toggle = UISwitch()
+            toggle.onTintColor = Theme.accent
+            if indexPath.row == 0 {
+                cell.textLabel?.text = L10n.t("Infinite Autoplay", "Reproducción infinita")
+                cell.detailTextLabel?.text = L10n.t("Automatically queue similar songs when the queue ends", "Busca canciones similares automáticamente al terminar")
+                toggle.isOn = LibraryStore.shared.autoplayEnabled
+                toggle.addTarget(self, action: #selector(handleToggleAutoplay(_:)), for: .valueChanged)
+            } else {
+                cell.textLabel?.text = L10n.t("Apple Music Animated Covers", "Portadas animadas de Apple Music")
+                cell.detailTextLabel?.text = L10n.t("Play motion album artwork in Now Playing", "Mostrar portadas animadas en el reproductor")
+                toggle.isOn = LibraryStore.shared.animatedCoversEnabled
+                toggle.addTarget(self, action: #selector(handleToggleAnimatedCovers(_:)), for: .valueChanged)
+            }
+            cell.accessoryView = toggle
+            return cell
+        }
+
+        if indexPath.section == 2 {
             let pref = AudioQualityPreference.allCases[indexPath.row]
             let cell = UITableViewCell(style: .default, reuseIdentifier: "QualityCell")
             cell.backgroundColor = Theme.surface
@@ -121,7 +156,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             return cell
         }
 
-        if indexPath.section == 2 {
+        if indexPath.section == 3 {
             // Row 0: Built-in JioSaavn 320 kbps Addon
             if indexPath.row == 0 {
                 let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "JioSaavnCell")
@@ -167,7 +202,18 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             return cell
         }
 
-        if indexPath.section == 3 {
+        if indexPath.section == 4 {
+            let mode = AppAppearanceMode.allCases[indexPath.row]
+            let cell = UITableViewCell(style: .default, reuseIdentifier: "AppearanceCell")
+            cell.backgroundColor = Theme.surface
+            cell.textLabel?.text = mode.displayName
+            cell.textLabel?.textColor = Theme.textPrimary
+            cell.tintColor = Theme.accent
+            cell.accessoryType = (LibraryStore.shared.appearanceMode == mode) ? .checkmark : .none
+            return cell
+        }
+
+        if indexPath.section == 5 {
             let lang = AppLanguage.allCases[indexPath.row]
             let cell = UITableViewCell(style: .default, reuseIdentifier: "LangCell")
             cell.backgroundColor = Theme.surface
@@ -178,7 +224,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             return cell
         }
 
-        if indexPath.section == 4 {
+        if indexPath.section == 6 {
             let cell = UITableViewCell(style: .default, reuseIdentifier: "CacheCell")
             cell.backgroundColor = Theme.surface
             cell.textLabel?.text = L10n.t("Clear Artwork Cache", "Limpiar caché de carátulas")
@@ -193,7 +239,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         cell.detailTextLabel?.textColor = Theme.textSecondary
         if indexPath.row == 0 {
             cell.textLabel?.text = "BitChord Legacy"
-            cell.detailTextLabel?.text = "v1.5.1 (iOS 12+)"
+            cell.detailTextLabel?.text = "v2.0.0 (iOS 12+)"
         } else {
             cell.textLabel?.text = L10n.t("System Version", "Versión del sistema")
             cell.detailTextLabel?.text = "iOS \(UIDevice.current.systemVersion)"
@@ -221,10 +267,10 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             } else {
                 AuthStore.shared.signOut()
             }
-        } else if indexPath.section == 1 {
-            LibraryStore.shared.audioQuality = AudioQualityPreference.allCases[indexPath.row]
-            tableView.reloadSections(IndexSet(integer: 1), with: .none)
         } else if indexPath.section == 2 {
+            LibraryStore.shared.audioQuality = AudioQualityPreference.allCases[indexPath.row]
+            tableView.reloadSections(IndexSet(integer: 2), with: .none)
+        } else if indexPath.section == 3 {
             guard indexPath.row > 0 else { return }
             let sources = LibraryStore.shared.externalSources
             let srcIdx = indexPath.row - 1
@@ -233,9 +279,11 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             } else {
                 presentSourceEditor(existing: sources[srcIdx])
             }
-        } else if indexPath.section == 3 {
-            LibraryStore.shared.appLanguage = AppLanguage.allCases[indexPath.row]
         } else if indexPath.section == 4 {
+            LibraryStore.shared.appearanceMode = AppAppearanceMode.allCases[indexPath.row]
+        } else if indexPath.section == 5 {
+            LibraryStore.shared.appLanguage = AppLanguage.allCases[indexPath.row]
+        } else if indexPath.section == 6 {
             ImageLoader.shared.clearCache()
             let alert = UIAlertController(
                 title: L10n.t("Cache Cleared", "Caché limpiada"),
@@ -248,14 +296,22 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     }
 
     func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
-        return indexPath.section == 2 && indexPath.row > 0 && (indexPath.row - 1) < LibraryStore.shared.externalSources.count
+        return indexPath.section == 3 && indexPath.row > 0 && (indexPath.row - 1) < LibraryStore.shared.externalSources.count
     }
 
     func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
-        if editingStyle == .delete && indexPath.section == 2 && indexPath.row > 0 {
+        if editingStyle == .delete && indexPath.section == 3 && indexPath.row > 0 {
             let src = LibraryStore.shared.externalSources[indexPath.row - 1]
             LibraryStore.shared.deleteExternalSource(id: src.id)
         }
+    }
+
+    @objc private func handleToggleAutoplay(_ sender: UISwitch) {
+        LibraryStore.shared.autoplayEnabled = sender.isOn
+    }
+
+    @objc private func handleToggleAnimatedCovers(_ sender: UISwitch) {
+        LibraryStore.shared.animatedCoversEnabled = sender.isOn
     }
 
     @objc private func handleToggleJioSaavn(_ sender: UISwitch) {

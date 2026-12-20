@@ -131,6 +131,38 @@ struct HomeShelf {
     let collections: [MusicCollection]
 }
 
+struct ArtistProfile {
+    let id: String
+    let name: String
+    let description: String?
+    let subscribers: String?
+    let artworkURLString: String?
+    let topSongs: [Track]
+    let shelves: [HomeShelf]
+}
+
+struct AccountLibraryData {
+    let playlists: [MusicCollection]
+    let albums: [MusicCollection]
+    let artists: [MusicCollection]
+    let likedSongs: [Track]
+    let history: [Track]
+}
+
+enum AppAppearanceMode: String, Codable, CaseIterable {
+    case dark = "dark"
+    case light = "light"
+    case system = "system"
+
+    var displayName: String {
+        switch self {
+        case .dark: return L10n.t("Dark", "Oscuro")
+        case .light: return L10n.t("Light", "Claro")
+        case .system: return L10n.t("Automatic (System)", "Automático (Sistema)")
+        }
+    }
+}
+
 struct UserPlaylist: Codable, Equatable {
     let id: String
     var name: String

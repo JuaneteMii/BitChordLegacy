@@ -1,19 +1,46 @@
 import UIKit
 
 enum Theme {
-    static let background = UIColor(red: 0.04, green: 0.04, blue: 0.05, alpha: 1.0)         // #0A0A0D
-    static let surface = UIColor(red: 0.09, green: 0.09, blue: 0.11, alpha: 1.0)            // #17171C
-    static let elevated = UIColor(red: 0.14, green: 0.14, blue: 0.17, alpha: 1.0)           // #24242B
-    static let separator = UIColor(white: 1.0, alpha: 0.10)
+    static var isLight: Bool {
+        switch LibraryStore.shared.appearanceMode {
+        case .light: return true
+        case .dark: return false
+        case .system:
+            if #available(iOS 13.0, *) {
+                return UIScreen.main.traitCollection.userInterfaceStyle == .light
+            }
+            return false
+        }
+    }
+
+    static var background: UIColor {
+        return isLight ? UIColor.white : UIColor(red: 0.04, green: 0.04, blue: 0.05, alpha: 1.0)
+    }
+    static var surface: UIColor {
+        return isLight ? UIColor(red: 0.95, green: 0.95, blue: 0.97, alpha: 1.0) : UIColor(red: 0.09, green: 0.09, blue: 0.11, alpha: 1.0)
+    }
+    static var elevated: UIColor {
+        return isLight ? UIColor(red: 0.90, green: 0.90, blue: 0.93, alpha: 1.0) : UIColor(red: 0.14, green: 0.14, blue: 0.17, alpha: 1.0)
+    }
+    static var separator: UIColor {
+        return isLight ? UIColor(white: 0.0, alpha: 0.10) : UIColor(white: 1.0, alpha: 0.10)
+    }
     static let accent = UIColor(red: 0.98, green: 0.14, blue: 0.24, alpha: 1.0)             // BitChord / Apple Music Red #FA243C
     static let losslessBadge = UIColor(red: 0.95, green: 0.72, blue: 0.22, alpha: 1.0)      // Gold Hi-Res/Lossless
-    static let textPrimary = UIColor.white
-    static let textSecondary = UIColor(white: 0.68, alpha: 1.0)
-    static let textTertiary = UIColor(white: 0.45, alpha: 1.0)
+    static var textPrimary: UIColor {
+        return isLight ? UIColor.black : UIColor.white
+    }
+    static var textSecondary: UIColor {
+        return isLight ? UIColor(white: 0.36, alpha: 1.0) : UIColor(white: 0.68, alpha: 1.0)
+    }
+    static var textTertiary: UIColor {
+        return isLight ? UIColor(white: 0.56, alpha: 1.0) : UIColor(white: 0.45, alpha: 1.0)
+    }
 
     static func applyGlobalAppearance() {
+        let light = isLight
         let navAppearance = UINavigationBar.appearance()
-        navAppearance.barStyle = .black
+        navAppearance.barStyle = light ? .default : .black
         navAppearance.isTranslucent = true
         navAppearance.barTintColor = background
         navAppearance.tintColor = accent
@@ -21,9 +48,9 @@ enum Theme {
         navAppearance.largeTitleTextAttributes = [.foregroundColor: textPrimary]
 
         let tabAppearance = UITabBar.appearance()
-        tabAppearance.barStyle = .black
+        tabAppearance.barStyle = light ? .default : .black
         tabAppearance.isTranslucent = true
-        tabAppearance.barTintColor = UIColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 0.95)
+        tabAppearance.barTintColor = light ? UIColor(white: 0.98, alpha: 0.96) : UIColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 0.95)
         tabAppearance.tintColor = accent
         tabAppearance.unselectedItemTintColor = textSecondary
 
@@ -39,11 +66,21 @@ enum Theme {
 
             let tabBarApp = UITabBarAppearance()
             tabBarApp.configureWithOpaqueBackground()
-            tabBarApp.backgroundColor = UIColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 0.96)
+            tabBarApp.backgroundColor = light ? UIColor(white: 0.98, alpha: 0.96) : UIColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 0.96)
             tabBarApp.shadowColor = separator
             tabAppearance.standardAppearance = tabBarApp
             if #available(iOS 15.0, *) {
                 tabAppearance.scrollEdgeAppearance = tabBarApp
+            }
+
+            let style: UIUserInterfaceStyle
+            switch LibraryStore.shared.appearanceMode {
+            case .dark: style = .dark
+            case .light: style = .light
+            case .system: style = .unspecified
+            }
+            for win in UIApplication.shared.windows {
+                win.overrideUserInterfaceStyle = style
             }
         }
     }

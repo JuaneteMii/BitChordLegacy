@@ -4,6 +4,7 @@ extension Notification.Name {
     static let libraryDidChange = Notification.Name("BitChordLegacy.libraryDidChange")
     static let downloadsDidChange = Notification.Name("BitChordLegacy.downloadsDidChange")
     static let languageDidChange = Notification.Name("BitChordLegacy.languageDidChange")
+    static let themeDidChange = Notification.Name("BitChordLegacy.themeDidChange")
 }
 
 struct DownloadedTrackRecord: Codable, Equatable {
@@ -26,6 +27,9 @@ final class LibraryStore {
         var jioSaavnEnabled: Bool?
         var appLanguage: AppLanguage?
         var originalAudioTrackIDs: [String]?
+        var appearanceMode: AppAppearanceMode?
+        var autoplayEnabled: Bool?
+        var animatedCoversEnabled: Bool?
     }
 
     private let stateFileURL: URL
@@ -50,6 +54,21 @@ final class LibraryStore {
                 NotificationCenter.default.post(name: .languageDidChange, object: nil)
             }
         }
+    }
+    var appearanceMode: AppAppearanceMode = .dark {
+        didSet {
+            save()
+            DispatchQueue.main.async {
+                Theme.applyGlobalAppearance()
+                NotificationCenter.default.post(name: .themeDidChange, object: nil)
+            }
+        }
+    }
+    var autoplayEnabled: Bool = true {
+        didSet { save() }
+    }
+    var animatedCoversEnabled: Bool = true {
+        didSet { save() }
     }
     private(set) var originalAudioTrackIDs = Set<String>()
 
@@ -77,6 +96,9 @@ final class LibraryStore {
         jioSaavnEnabled = state.jioSaavnEnabled ?? true
         appLanguage = state.appLanguage ?? .system
         originalAudioTrackIDs = Set(state.originalAudioTrackIDs ?? [])
+        appearanceMode = state.appearanceMode ?? .dark
+        autoplayEnabled = state.autoplayEnabled ?? true
+        animatedCoversEnabled = state.animatedCoversEnabled ?? true
     }
 
     private func save() {
@@ -89,7 +111,10 @@ final class LibraryStore {
             audioQuality: audioQuality,
             jioSaavnEnabled: jioSaavnEnabled,
             appLanguage: appLanguage,
-            originalAudioTrackIDs: Array(originalAudioTrackIDs)
+            originalAudioTrackIDs: Array(originalAudioTrackIDs),
+            appearanceMode: appearanceMode,
+            autoplayEnabled: autoplayEnabled,
+            animatedCoversEnabled: animatedCoversEnabled
         )
         ioQueue.async { [stateFileURL] in
             if let data = try? JSONEncoder().encode(state) {

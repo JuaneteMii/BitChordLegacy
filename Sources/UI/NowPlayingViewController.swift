@@ -29,9 +29,12 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     private let compactArtist = UILabel()
     private let compactMoreButton = UIButton(type: .system)
 
-    // Main artwork stage
+    // Main artwork stage (+ Apple Music animated cover layer)
     private let artworkContainer = UIView()
     private let artworkImageView = UIImageView()
+    private var motionPlayer: AVQueuePlayer?
+    private var motionLooper: AVPlayerLooper?
+    private var motionLayer: AVPlayerLayer?
 
     // Queue controls bar (Shuffle / Repeat pills, Apple Music style)
     private let queueHeaderBar = UIView()
@@ -95,10 +98,47 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         vignetteLayer.frame = view.bounds
+        motionLayer?.frame = artworkImageView.bounds
     }
 
     deinit {
+        stopAnimatedCover()
         NotificationCenter.default.removeObserver(self)
+    }
+
+    private func stopAnimatedCover() {
+        motionPlayer?.pause()
+        motionLayer?.removeFromSuperlayer()
+        motionLayer = nil
+        motionLooper = nil
+        motionPlayer = nil
+    }
+
+    private func startAnimatedCover(url: URL) {
+        stopAnimatedCover()
+        let item = AVPlayerItem(url: url)
+        let queuePlayer = AVQueuePlayer(playerItem: item)
+        queuePlayer.isMuted = true
+        queuePlayer.actionAtItemEnd = .none
+        let looper = AVPlayerLooper(player: queuePlayer, templateItem: item)
+
+        let layer = AVPlayerLayer(player: queuePlayer)
+        layer.videoGravity = .resizeAspectFill
+        layer.frame = artworkImageView.bounds
+        layer.opacity = 0
+        artworkImageView.layer.addSublayer(layer)
+
+        motionPlayer = queuePlayer
+        motionLooper = looper
+        motionLayer = layer
+
+        if AudioPlayerManager.shared.isPlaying {
+            queuePlayer.play()
+        }
+        CATransaction.begin()
+        CATransaction.setAnimationDuration(0.45)
+        layer.opacity = 1.0
+        CATransaction.commit()
     }
 
     private func setupSwipeToDismiss() {
@@ -622,16 +662,30 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             }
         )
 
+        if pm.isPlaying {
+            motionPlayer?.play()
+        } else {
+            motionPlayer?.pause()
+        }
+
         if lastTrackId != track.id {
             lastTrackId = track.id
             lyricsResult = nil
             activeLyricIndex = -1
+            stopAnimatedCover()
             imageTask?.cancel()
             imageTask = ImageLoader.shared.load(track.highResArtworkURL ?? track.artworkURL) { [weak self] img in
                 guard let self = self, let img = img else { return }
                 self.artworkImageView.image = img
                 self.compactArtwork.image = img
                 self.meshBackdrop.update(from: img)
+            }
+            if LibraryStore.shared.animatedCoversEnabled {
+                let targetId = track.id
+                AppleMusicArtworkService.shared.fetchAnimatedCoverURL(for: track) { [weak self] motionURL in
+                    guard let self = self, self.lastTrackId == targetId, let url = motionURL else { return }
+                    self.startAnimatedCover(url: url)
+                }
             }
             LyricsService.shared.fetchLyrics(for: track) { [weak self] res in
                 self?.lyricsResult = res

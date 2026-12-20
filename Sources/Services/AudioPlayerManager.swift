@@ -28,6 +28,7 @@ final class AudioPlayerManager {
     private var currentResolutionToken = UUID()
     private var currentProfileIndex: Int = 0
     private var currentArtworkImage: UIImage?
+    private var isFetchingAutoplay = false
 
     private(set) var queue: [Track] = []
     private(set) var currentIndex: Int = -1
@@ -295,11 +296,51 @@ final class AudioPlayerManager {
         if currentIndex + 1 < queue.count {
             currentIndex += 1
             startCurrentTrack()
+            fetchInfiniteAutoplayIfNeeded()
         } else if repeatMode == .all {
             currentIndex = 0
             startCurrentTrack()
+        } else if LibraryStore.shared.autoplayEnabled, let last = currentTrack {
+            // Queue reached the end — fetch similar tracks immediately for infinite playback
+            isLoading = true
+            NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
+            InnerTubeClient.shared.fetchUpNext(videoId: last.id) { [weak self] related in
+                guard let self = self else { return }
+                let existing = Set(self.queue.map { $0.id })
+                let fresh = related.filter { !existing.contains($0.id) }
+                if !fresh.isEmpty {
+                    self.queue.append(contentsOf: fresh)
+                    self.currentIndex += 1
+                    self.startCurrentTrack()
+                } else {
+                    self.isLoading = false
+                    self.pause()
+                }
+            }
         } else {
             pause()
+        }
+    }
+
+    /// BitChord-style infinite autoplay: when approaching the last 2 songs of any queue,
+    /// seamlessly append similar tracks from YouTube Music's radio endpoint.
+    private func fetchInfiniteAutoplayIfNeeded() {
+        guard LibraryStore.shared.autoplayEnabled,
+              !isFetchingAutoplay,
+              let track = currentTrack,
+              track.source == .youtubeMusic,
+              queue.count - currentIndex <= 2 else { return }
+
+        isFetchingAutoplay = true
+        InnerTubeClient.shared.fetchUpNext(videoId: track.id) { [weak self] related in
+            guard let self = self else { return }
+            self.isFetchingAutoplay = false
+            let existing = Set(self.queue.map { $0.id })
+            let fresh = related.filter { !existing.contains($0.id) }
+            if !fresh.isEmpty {
+                self.queue.append(contentsOf: fresh)
+                NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
+            }
         }
     }
 
@@ -352,6 +393,7 @@ final class AudioPlayerManager {
         player.pause()
         LibraryStore.shared.recordPlayed(track)
         NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
+        fetchInfiniteAutoplayIfNeeded()
 
         ImageLoader.shared.load(track.highResArtworkURL ?? track.artworkURL) { [weak self] img in
             guard let self = self, self.currentResolutionToken == token else { return }
