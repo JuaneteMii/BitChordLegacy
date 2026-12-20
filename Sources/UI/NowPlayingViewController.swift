@@ -883,19 +883,20 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             message: "\(pm.activeSourceName) • \(pm.activeQualityLabel)",
             preferredStyle: .actionSheet
         )
-        if pm.isUsingExternalAudio {
+        let ignoresJioSaavn = LibraryStore.shared.prefersOriginalAudio(for: track.id)
+        if ignoresJioSaavn {
             sheet.addAction(UIAlertAction(
-                title: L10n.t("Load Original YouTube Audio (Wrong song?)", "Cargar audio original de YouTube (¿Canción incorrecta?)"),
-                style: .default
-            ) { _ in
-                AudioPlayerManager.shared.reloadCurrentTrackWithOriginalAudio()
-            })
-        } else {
-            sheet.addAction(UIAlertAction(
-                title: L10n.t("Try JioSaavn / Addon Audio (320 kbps)", "Probar audio de JioSaavn / Addon (320 kbps)"),
+                title: L10n.t("Allow JioSaavn for This Song Again", "Volver a usar JioSaavn en esta canción"),
                 style: .default
             ) { _ in
                 AudioPlayerManager.shared.reloadCurrentTrackWithAddonAudio()
+            })
+        } else {
+            sheet.addAction(UIAlertAction(
+                title: L10n.t("Ignore JioSaavn for This Song (Always)", "Ignorar JioSaavn en esta canción (siempre)"),
+                style: .default
+            ) { _ in
+                AudioPlayerManager.shared.reloadCurrentTrackWithOriginalAudio()
             })
         }
         sheet.addAction(UIAlertAction(title: L10n.t("Cancel", "Cancelar"), style: .cancel))

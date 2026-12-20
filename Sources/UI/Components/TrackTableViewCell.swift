@@ -132,20 +132,27 @@ enum TrackMenuHelper {
         let sheet = UIAlertController(title: track.title, message: track.artist, preferredStyle: .actionSheet)
 
         let pm = AudioPlayerManager.shared
-        if pm.currentTrack?.id == track.id && track.source == .youtubeMusic {
-            if pm.isUsingExternalAudio {
+        if track.source == .youtubeMusic {
+            let ignoresJioSaavn = LibraryStore.shared.prefersOriginalAudio(for: track.id)
+            if ignoresJioSaavn {
                 sheet.addAction(UIAlertAction(
-                    title: L10n.t("Load Original YouTube Audio", "Cargar audio original de YouTube"),
+                    title: L10n.t("Allow JioSaavn for This Song Again", "Volver a usar JioSaavn en esta canción"),
                     style: .default
                 ) { _ in
-                    AudioPlayerManager.shared.reloadCurrentTrackWithOriginalAudio()
+                    LibraryStore.shared.setPrefersOriginalAudio(false, for: track.id)
+                    if pm.currentTrack?.id == track.id {
+                        AudioPlayerManager.shared.reloadCurrentTrackWithAddonAudio()
+                    }
                 })
-            } else if LibraryStore.shared.jioSaavnEnabled || !LibraryStore.shared.externalSources.isEmpty {
+            } else {
                 sheet.addAction(UIAlertAction(
-                    title: L10n.t("Try JioSaavn / Addon Audio", "Probar audio de JioSaavn / Addon"),
+                    title: L10n.t("Ignore JioSaavn for This Song (Always)", "Ignorar JioSaavn en esta canción (siempre)"),
                     style: .default
                 ) { _ in
-                    AudioPlayerManager.shared.reloadCurrentTrackWithAddonAudio()
+                    LibraryStore.shared.setPrefersOriginalAudio(true, for: track.id)
+                    if pm.currentTrack?.id == track.id && pm.isUsingExternalAudio {
+                        AudioPlayerManager.shared.reloadCurrentTrackWithOriginalAudio()
+                    }
                 })
             }
         }
