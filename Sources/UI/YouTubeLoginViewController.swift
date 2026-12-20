@@ -215,13 +215,13 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate, 
             let loggedIn = (dict["loggedIn"] as? String) == "true"
 
             WKWebsiteDataStore.default().httpCookieStore.getAllCookies { cookies in
-                let ytCookies = cookies.filter {
-                    let d = $0.domain.lowercased()
-                    return d.contains("youtube.com") || d.contains("google.com")
+                // Only keep youtube.com cookies and deduplicate by name so Google never rejects duplicate SID/SAPISID headers
+                var byName: [String: String] = [:]
+                for c in cookies where c.domain.lowercased().contains("youtube.com") {
+                    byName[c.name] = c.value
                 }
-                let cookieHeader = ytCookies.map { "\($0.name)=\($0.value)" }.joined(separator: "; ")
-                let sapisid = ytCookies.first(where: { $0.name == "SAPISID" })?.value
-                    ?? ytCookies.first(where: { $0.name == "__Secure-3PAPISID" })?.value
+                let cookieHeader = byName.map { "\($0.key)=\($0.value)" }.joined(separator: "; ")
+                let sapisid = byName["SAPISID"] ?? byName["__Secure-3PAPISID"] ?? byName["__Secure-1PAPISID"]
 
                 guard let sapisid = sapisid, !sapisid.isEmpty, (loggedIn || autoDismiss) else {
                     if autoDismiss {

@@ -61,8 +61,8 @@ final class ArtistDetailViewController: UIViewController, UITableViewDataSource,
 
         bannerGradient.colors = [
             UIColor.clear.cgColor,
-            Theme.background.withAlphaComponent(0.65).cgColor,
-            Theme.background.cgColor
+            UIColor.black.withAlphaComponent(0.55).cgColor,
+            UIColor.black.withAlphaComponent(0.85).cgColor
         ]
         bannerGradient.locations = [0.25, 0.72, 1.0]
         bannerImageView.layer.addSublayer(bannerGradient)
@@ -70,12 +70,12 @@ final class ArtistDetailViewController: UIViewController, UITableViewDataSource,
         nameLabel.translatesAutoresizingMaskIntoConstraints = false
         nameLabel.text = initialName
         nameLabel.font = UIFont.systemFont(ofSize: 30, weight: .bold)
-        nameLabel.textColor = Theme.textPrimary
+        nameLabel.textColor = .white
         nameLabel.numberOfLines = 2
 
         subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
         subtitleLabel.font = UIFont.systemFont(ofSize: 13, weight: .medium)
-        subtitleLabel.textColor = Theme.textSecondary
+        subtitleLabel.textColor = UIColor(white: 1.0, alpha: 0.78)
 
         let playBtn = UIButton(type: .system)
         playBtn.translatesAutoresizingMaskIntoConstraints = false

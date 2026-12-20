@@ -4,6 +4,7 @@ final class MiniPlayerBar: UIView {
     var onTap: (() -> Void)?
 
     private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+    private let topDivider = UIView()
     private let artworkView = UIImageView()
     private let titleLabel = UILabel()
     private let artistLabel = UILabel()
@@ -30,12 +31,15 @@ final class MiniPlayerBar: UIView {
     }
 
     private func setupUI() {
-        layer.cornerRadius = 14
+        layer.cornerRadius = 0
         layer.masksToBounds = true
-        layer.borderWidth = 0.5
+        layer.borderWidth = 0
 
         blurView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(blurView)
+
+        topDivider.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(topDivider)
 
         artworkView.translatesAutoresizingMaskIntoConstraints = false
         artworkView.contentMode = .scaleAspectFill
@@ -83,6 +87,11 @@ final class MiniPlayerBar: UIView {
             blurView.leadingAnchor.constraint(equalTo: leadingAnchor),
             blurView.trailingAnchor.constraint(equalTo: trailingAnchor),
 
+            topDivider.topAnchor.constraint(equalTo: topAnchor),
+            topDivider.leadingAnchor.constraint(equalTo: leadingAnchor),
+            topDivider.trailingAnchor.constraint(equalTo: trailingAnchor),
+            topDivider.heightAnchor.constraint(equalToConstant: 0.5),
+
             artworkView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             artworkView.centerYAnchor.constraint(equalTo: centerYAnchor),
             artworkView.widthAnchor.constraint(equalToConstant: 42),
@@ -122,9 +131,9 @@ final class MiniPlayerBar: UIView {
 
     @objc private func applyTheme() {
         let light = Theme.isLight
-        backgroundColor = light ? UIColor(white: 0.96, alpha: 0.95) : UIColor(red: 0.11, green: 0.11, blue: 0.14, alpha: 0.96)
+        backgroundColor = light ? UIColor(white: 0.97, alpha: 0.96) : UIColor(red: 0.08, green: 0.08, blue: 0.10, alpha: 0.96)
         blurView.effect = UIBlurEffect(style: light ? .extraLight : .dark)
-        layer.borderColor = light ? UIColor(white: 0.0, alpha: 0.10).cgColor : UIColor(white: 1.0, alpha: 0.14).cgColor
+        topDivider.backgroundColor = light ? UIColor(white: 0.0, alpha: 0.12) : UIColor(white: 1.0, alpha: 0.12)
         titleLabel.textColor = Theme.textPrimary
         artistLabel.textColor = Theme.textSecondary
         playPauseButton.tintColor = Theme.textPrimary

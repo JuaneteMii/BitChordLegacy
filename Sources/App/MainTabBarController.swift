@@ -82,10 +82,10 @@ final class MainTabBarController: UITabBarController {
 
         view.addSubview(miniPlayer)
         NSLayoutConstraint.activate([
-            miniPlayer.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 10),
-            miniPlayer.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -10),
-            miniPlayer.bottomAnchor.constraint(equalTo: tabBar.topAnchor, constant: -8),
-            miniPlayer.heightAnchor.constraint(equalToConstant: 62)
+            miniPlayer.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            miniPlayer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            miniPlayer.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
+            miniPlayer.heightAnchor.constraint(equalToConstant: 60)
         ])
     }
 

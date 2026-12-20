@@ -273,17 +273,11 @@ final class InnerTubeClient {
     // MARK: - Artist Profile (Top Songs, Albums, Singles, Videos, Related Artists)
 
     func fetchArtistProfile(browseId: String, completion: @escaping (ArtistProfile?, Error?) -> Void) {
-        let body: [String: Any] = [
-            "context": webRemixContext(),
-            "browseId": browseId
-        ]
-        postJSON(urlString: "\(musicBaseURL)/browse?prettyPrint=false", body: body, headers: webRemixHeaders()) { json, error in
-            if let error = error {
-                DispatchQueue.main.async { completion(nil, error) }
-                return
-            }
+        postMusicWithFallback(endpoint: "browse", bodyBuilder: { anon in
+            ["context": self.webRemixContext(anonymous: anon), "browseId": browseId]
+        }) { json, error in
             guard let json = json else {
-                DispatchQueue.main.async { completion(nil, nil) }
+                DispatchQueue.main.async { completion(nil, error) }
                 return
             }
 
@@ -368,17 +362,11 @@ final class InnerTubeClient {
     // MARK: - Collection Detail
 
     func fetchCollection(browseId: String, completion: @escaping (String?, String?, String?, [Track], Error?) -> Void) {
-        let body: [String: Any] = [
-            "context": webRemixContext(),
-            "browseId": browseId
-        ]
-        postJSON(urlString: "\(musicBaseURL)/browse?prettyPrint=false", body: body, headers: webRemixHeaders()) { json, error in
-            if let error = error {
-                DispatchQueue.main.async { completion(nil, nil, nil, [], error) }
-                return
-            }
+        postMusicWithFallback(endpoint: "browse", bodyBuilder: { anon in
+            ["context": self.webRemixContext(anonymous: anon), "browseId": browseId]
+        }) { json, error in
             guard let json = json else {
-                DispatchQueue.main.async { completion(nil, nil, nil, [], nil) }
+                DispatchQueue.main.async { completion(nil, nil, nil, [], error) }
                 return
             }
             let parsed = self.parseCollectionDetail(from: json)

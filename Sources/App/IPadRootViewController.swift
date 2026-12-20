@@ -96,9 +96,9 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
             contentContainer.leadingAnchor.constraint(equalTo: dividerView.trailingAnchor),
             contentContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
-            miniPlayer.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor, constant: 18),
-            miniPlayer.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor, constant: -18),
-            miniPlayer.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -12),
+            miniPlayer.leadingAnchor.constraint(equalTo: contentContainer.leadingAnchor),
+            miniPlayer.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
+            miniPlayer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             miniPlayer.heightAnchor.constraint(equalToConstant: 64)
         ])
     }
