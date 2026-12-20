@@ -24,6 +24,7 @@ final class AudioPlayerManager {
     private let player = AVPlayer()
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
+    private var stallObserver: NSObjectProtocol?
     private var itemStatusObservation: NSKeyValueObservation?
     private var activeResourceLoader: ChunkedAudioResourceLoader?
     private var currentResolutionToken = UUID()
@@ -484,6 +485,10 @@ final class AudioPlayerManager {
             NotificationCenter.default.removeObserver(endObs)
             endObserver = nil
         }
+        if let stallObs = stallObserver {
+            NotificationCenter.default.removeObserver(stallObs)
+            stallObserver = nil
+        }
         itemStatusObservation?.invalidate()
         itemStatusObservation = nil
         activeResourceLoader?.cancelAll()
@@ -543,7 +548,22 @@ final class AudioPlayerManager {
             self.handleTrackFinished()
         }
 
+        // Auto-resume if iOS 12 AVPlayer briefly stalls waiting for the next 256 KB Range chunk
+        stallObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemPlaybackStalled,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            guard let self = self, self.isPlaying, self.currentResolutionToken == token else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                if self.isPlaying && self.currentResolutionToken == token {
+                    self.player.play()
+                }
+            }
+        }
+
         configureAudioSession()
+        player.automaticallyWaitsToMinimizeStalling = true
         player.play()
         isLoading = false
         isPlaying = true

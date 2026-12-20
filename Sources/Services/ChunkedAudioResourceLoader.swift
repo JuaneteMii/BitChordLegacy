@@ -1,11 +1,9 @@
 import AVFoundation
 import Foundation
 
-/// AVAssetResourceLoaderDelegate that transparently serves YouTube `audio/mp4` (fragmented MP4/DASH)
-/// to AVPlayer using fast 512 KB HTTP Range requests via URLSession.
-/// - Works 100% natively on iOS 12 (iPad Air, iPhone 6) through iOS 18+.
-/// - Starts playback immediately (no full-file wait).
-/// - Completely eliminates YouTube's ~1 MB (~1 minute) single-connection cutoff on iOS 12.
+/// AVAssetResourceLoaderDelegate that serves YouTube `audio/mp4` (fMP4/DASH) to AVPlayer
+/// using fast 256 KB HTTP Range chunks with an in-memory block cache and proper cancellation.
+/// Designed specifically for 1 GB RAM iOS 12 devices (iPhone 6, iPad Air) through iOS 18+.
 final class ChunkedAudioResourceLoader: NSObject, AVAssetResourceLoaderDelegate {
     static let customScheme = "bitchordyt"
 
@@ -14,8 +12,10 @@ final class ChunkedAudioResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
     private var totalContentLength: Int64
     private let session: URLSession
     private let queue = DispatchQueue(label: "app.bitchord.legacy.resourceloader")
-    private let maxChunkSize: Int64 = 512 * 1024
-    private var activeTasks: [URLSessionDataTask] = []
+    private let blockSize: Int64 = 256 * 1024 // 256 KB blocks: fast, low RAM, zero 1MB YouTube resets
+    private var blockCache: [Int64: Data] = [:]
+    private let maxCachedBlocks = 24 // ~6 MB max RAM per track
+    private var tasksByRequest: [ObjectIdentifier: URLSessionDataTask] = [:]
     private var isCancelled = false
 
     init(realURL: URL, headers: [String: String], contentLength: Int64?) {
@@ -25,6 +25,7 @@ final class ChunkedAudioResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 15
         config.timeoutIntervalForResource = 45
+        config.httpMaximumConnectionsPerHost = 2
         self.session = URLSession(configuration: config)
         super.init()
     }
@@ -32,7 +33,7 @@ final class ChunkedAudioResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
     func makeAsset() -> AVURLAsset {
         var comps = URLComponents(url: realURL, resolvingAgainstBaseURL: false) ?? URLComponents()
         comps.scheme = ChunkedAudioResourceLoader.customScheme
-        let proxyURL = comps.url ?? URL(string: "\(ChunkedAudioResourceLoader.customScheme)://stream.m4a")!
+        let proxyURL = comps.url ?? URL(string: "\(ChunkedAudioResourceLoader.customScheme)://stream.mp4")!
         let asset = AVURLAsset(url: proxyURL)
         asset.resourceLoader.setDelegate(self, queue: queue)
         return asset
@@ -42,8 +43,9 @@ final class ChunkedAudioResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
         queue.async { [weak self] in
             guard let self = self else { return }
             self.isCancelled = true
-            for t in self.activeTasks { t.cancel() }
-            self.activeTasks.removeAll()
+            for (_, task) in self.tasksByRequest { task.cancel() }
+            self.tasksByRequest.removeAll()
+            self.blockCache.removeAll()
             self.session.invalidateAndCancel()
         }
     }
@@ -65,7 +67,6 @@ final class ChunkedAudioResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
         }
 
         guard let dataReq = loadingRequest.dataRequest else {
-            // Probe first 2 bytes to discover Content-Range total length
             probeContentLength(for: loadingRequest)
             return true
         }
@@ -74,12 +75,12 @@ final class ChunkedAudioResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
         let requestedLen = Int64(dataReq.requestedLength)
         let remaining: Int64
         if dataReq.requestsAllDataToEndOfResource {
-            remaining = totalContentLength > startOffset ? (totalContentLength - startOffset) : maxChunkSize
+            remaining = totalContentLength > startOffset ? (totalContentLength - startOffset) : Int64.max
         } else {
             remaining = requestedLen
         }
 
-        fetchRange(
+        serveNextSlice(
             loadingRequest: loadingRequest,
             dataRequest: dataReq,
             offset: startOffset,
@@ -93,20 +94,25 @@ final class ChunkedAudioResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
         _ resourceLoader: AVAssetResourceLoader,
         didCancel loadingRequest: AVAssetResourceLoadingRequest
     ) {
-        // Individual sub-requests may be cancelled on seek; keep session alive for new requests
+        let key = ObjectIdentifier(loadingRequest)
+        if let task = tasksByRequest.removeValue(forKey: key) {
+            task.cancel()
+        }
     }
 
-    // MARK: - Chunked Range Fetching
+    // MARK: - Block-Cached Range Streaming
 
     private func probeContentLength(for loadingRequest: AVAssetResourceLoadingRequest) {
         var req = URLRequest(url: realURL)
         for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
         req.setValue("bytes=0-1", forHTTPHeaderField: "Range")
 
+        let key = ObjectIdentifier(loadingRequest)
         let task = session.dataTask(with: req) { [weak self] _, response, error in
             guard let self = self else { return }
             self.queue.async {
-                guard !self.isCancelled else { return }
+                self.tasksByRequest.removeValue(forKey: key)
+                guard !self.isCancelled, !loadingRequest.isCancelled else { return }
                 if let http = response as? HTTPURLResponse,
                    let total = self.parseTotalLength(from: http), total > 0 {
                     self.totalContentLength = total
@@ -119,11 +125,11 @@ final class ChunkedAudioResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
                 }
             }
         }
-        activeTasks.append(task)
+        tasksByRequest[key] = task
         task.resume()
     }
 
-    private func fetchRange(
+    private func serveNextSlice(
         loadingRequest: AVAssetResourceLoadingRequest,
         dataRequest: AVAssetResourceLoadingDataRequest,
         offset: Int64,
@@ -135,25 +141,56 @@ final class ChunkedAudioResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
             loadingRequest.finishLoading()
             return
         }
+        if totalContentLength > 0 && offset >= totalContentLength {
+            loadingRequest.finishLoading()
+            return
+        }
 
-        let slice = min(remaining, maxChunkSize)
-        var endByte = offset + slice - 1
-        if totalContentLength > 0 {
-            if offset >= totalContentLength {
+        let blockIndex = offset / blockSize
+        let blockStart = blockIndex * blockSize
+        let offsetInBlock = Int(offset - blockStart)
+
+        // Serve instantly from RAM cache if this 256 KB block was already fetched
+        if let cached = blockCache[blockIndex], offsetInBlock < cached.count {
+            let available = cached.count - offsetInBlock
+            let toSend = Int(min(Int64(available), remaining))
+            let subdata = cached.subdata(in: offsetInBlock..<(offsetInBlock + toSend))
+            dataRequest.respond(with: subdata)
+
+            let nextOffset = offset + Int64(toSend)
+            let nextRemaining = (remaining == Int64.max) ? Int64.max : (remaining - Int64(toSend))
+            if nextRemaining <= 0 || (totalContentLength > 0 && nextOffset >= totalContentLength) {
                 loadingRequest.finishLoading()
-                return
+            } else {
+                queue.async { [weak self] in
+                    self?.serveNextSlice(
+                        loadingRequest: loadingRequest,
+                        dataRequest: dataRequest,
+                        offset: nextOffset,
+                        remaining: nextRemaining,
+                        retries: 0
+                    )
+                }
             }
-            endByte = min(endByte, totalContentLength - 1)
+            return
+        }
+
+        var blockEnd = blockStart + blockSize - 1
+        if totalContentLength > 0 {
+            blockEnd = min(blockEnd, totalContentLength - 1)
         }
 
         var req = URLRequest(url: realURL)
         for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
-        req.setValue("bytes=\(offset)-\(endByte)", forHTTPHeaderField: "Range")
+        req.setValue("bytes=\(blockStart)-\(blockEnd)", forHTTPHeaderField: "Range")
 
+        let key = ObjectIdentifier(loadingRequest)
         let task = session.dataTask(with: req) { [weak self] data, response, error in
             guard let self = self else { return }
             self.queue.async {
+                self.tasksByRequest.removeValue(forKey: key)
                 guard !self.isCancelled, !loadingRequest.isCancelled else { return }
+
                 let http = response as? HTTPURLResponse
                 let code = http?.statusCode ?? 0
 
@@ -165,23 +202,30 @@ final class ChunkedAudioResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
                 }
 
                 if let data = data, !data.isEmpty, (code == 206 || code == 200) {
-                    dataRequest.respond(with: data)
-                    let nextOffset = offset + Int64(data.count)
-                    let nextRemaining: Int64
-                    if dataRequest.requestsAllDataToEndOfResource {
-                        if self.totalContentLength > 0 {
-                            nextRemaining = max(0, self.totalContentLength - nextOffset)
-                        } else {
-                            nextRemaining = Int64(data.count) < slice ? 0 : self.maxChunkSize
+                    if code == 206 {
+                        if self.blockCache.count >= self.maxCachedBlocks, let oldestKey = self.blockCache.keys.first {
+                            self.blockCache.removeValue(forKey: oldestKey)
                         }
-                    } else {
-                        nextRemaining = remaining - Int64(data.count)
+                        self.blockCache[blockIndex] = data
                     }
 
-                    if nextRemaining <= 0 || code == 200 {
+                    let localStart = (code == 206) ? offsetInBlock : Int(offset)
+                    guard localStart < data.count else {
+                        loadingRequest.finishLoading()
+                        return
+                    }
+                    let available = data.count - localStart
+                    let toSend = Int(min(Int64(available), remaining))
+                    let subdata = data.subdata(in: localStart..<(localStart + toSend))
+                    dataRequest.respond(with: subdata)
+
+                    let nextOffset = offset + Int64(toSend)
+                    let nextRemaining = (remaining == Int64.max) ? Int64.max : (remaining - Int64(toSend))
+
+                    if nextRemaining <= 0 || code == 200 || (self.totalContentLength > 0 && nextOffset >= self.totalContentLength) || (code == 206 && Int64(data.count) < (blockEnd - blockStart + 1)) {
                         loadingRequest.finishLoading()
                     } else {
-                        self.fetchRange(
+                        self.serveNextSlice(
                             loadingRequest: loadingRequest,
                             dataRequest: dataRequest,
                             offset: nextOffset,
@@ -191,25 +235,28 @@ final class ChunkedAudioResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
                     }
                 } else if code == 416 {
                     loadingRequest.finishLoading()
-                } else if retries < 2 {
-                    self.fetchRange(
-                        loadingRequest: loadingRequest,
-                        dataRequest: dataRequest,
-                        offset: offset,
-                        remaining: remaining,
-                        retries: retries + 1
-                    )
+                } else if retries < 3 {
+                    self.queue.asyncAfter(deadline: .now() + 0.35) {
+                        self.serveNextSlice(
+                            loadingRequest: loadingRequest,
+                            dataRequest: dataRequest,
+                            offset: offset,
+                            remaining: remaining,
+                            retries: retries + 1
+                        )
+                    }
                 } else {
                     loadingRequest.finishLoading(with: error ?? NSError(domain: "ChunkedLoader", code: code, userInfo: [NSLocalizedDescriptionKey: "HTTP \(code)"]))
                 }
             }
         }
-        activeTasks.append(task)
+        tasksByRequest[key] = task
         task.resume()
     }
 
     private func fillContentInfo(_ infoReq: AVAssetResourceLoadingContentInformationRequest, length: Int64) {
-        infoReq.contentType = "public.mpeg-4-audio"
+        // AVFileType.mp4.rawValue ("public.mpeg-4") is the official Apple UTI for ISO Base Media / fMP4 audio on iOS 12+
+        infoReq.contentType = AVFileType.mp4.rawValue
         infoReq.contentLength = length
         infoReq.isByteRangeAccessSupported = true
     }
