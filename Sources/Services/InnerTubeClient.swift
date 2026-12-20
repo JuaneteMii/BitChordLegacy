@@ -76,6 +76,10 @@ final class InnerTubeClient {
         }.resume()
     }
 
+    func warmUpAnonymousVisitor() {
+        getAnonymousVisitor { _ in }
+    }
+
     func forgetAnonymousVisitor() {
         anonymousVisitorData = nil
         anonymousVisitorDate = nil

@@ -9,7 +9,8 @@ final class JioSaavnService {
 
     private init() {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 10
+        config.timeoutIntervalForRequest = 3.0
+        config.timeoutIntervalForResource = 4.0
         session = URLSession(configuration: config)
     }
 
@@ -20,15 +21,20 @@ final class JioSaavnService {
             return
         }
 
-        let primaryURL = URL(string: "https://jiosaavn-api-privatecvc2.vercel.app/search/songs?query=\(encoded)&limit=6")!
-        let fallbackURL = URL(string: "https://saavn.sumit.co/api/search/songs?query=\(encoded)&limit=6")!
+        let primaryURL = URL(string: "https://saavn.sumit.co/api/search/songs?query=\(encoded)&limit=6")!
+        let fallbackURL = URL(string: "https://jiosaavn-api-privatecvc2.vercel.app/search/songs?query=\(encoded)&limit=6")!
 
-        queryEndpoint(url: primaryURL, for: track, quality: quality) { [weak self] stream in
+        queryEndpoint(url: primaryURL, for: track, quality: quality) { [weak self] stream, reachedServer in
             if let stream = stream {
                 DispatchQueue.main.async { completion(stream) }
                 return
             }
-            self?.queryEndpoint(url: fallbackURL, for: track, quality: quality) { fallbackStream in
+            // Only query the backup mirror if the primary server failed/timed out (not if the song simply isn't on JioSaavn!)
+            if reachedServer {
+                DispatchQueue.main.async { completion(nil) }
+                return
+            }
+            self?.queryEndpoint(url: fallbackURL, for: track, quality: quality) { fallbackStream, _ in
                 DispatchQueue.main.async { completion(fallbackStream) }
             }
         }
@@ -76,15 +82,19 @@ final class JioSaavnService {
         }.resume()
     }
 
-    private func queryEndpoint(url: URL, for track: Track, quality: AudioQualityPreference, completion: @escaping (ResolvedStream?) -> Void) {
-        session.dataTask(with: url) { [weak self] data, _, _ in
+    private func queryEndpoint(url: URL, for track: Track, quality: AudioQualityPreference, completion: @escaping (ResolvedStream?, Bool) -> Void) {
+        session.dataTask(with: url) { [weak self] data, response, _ in
+            let httpOK = (response as? HTTPURLResponse)?.statusCode == 200
             guard let self = self,
                   let data = data,
                   let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
                   let dataObj = json["data"] as? [String: Any],
-                  let results = dataObj["results"] as? [[String: Any]],
-                  !results.isEmpty else {
-                completion(nil)
+                  let results = dataObj["results"] as? [[String: Any]] else {
+                completion(nil, httpOK)
+                return
+            }
+            guard !results.isEmpty else {
+                completion(nil, true)
                 return
             }
 
@@ -144,7 +154,7 @@ final class JioSaavnService {
             guard bestScore >= 60,
                   let chosen = bestItem,
                   let picked = self.pickBestDownloadURL(from: chosen, quality: quality) else {
-                completion(nil)
+                completion(nil, true)
                 return
             }
 
@@ -157,7 +167,7 @@ final class JioSaavnService {
                 isLossless: false,
                 fileExtension: "m4a",
                 durationSeconds: dur > 0 ? dur : nil
-            ))
+            ), true)
         }.resume()
     }
 

@@ -59,6 +59,7 @@ final class AudioPlayerManager {
         configureRemoteCommands()
         observeTime()
         observeInterruptions()
+        InnerTubeClient.shared.warmUpAnonymousVisitor()
     }
 
     // MARK: - Audio Session & Remote Controls
@@ -440,17 +441,66 @@ final class AudioPlayerManager {
                 return
             }
 
-            // 3. Try built-in JioSaavn 320 kbps addon if enabled
+            // 3. Race JioSaavn 320 kbps AND YouTube Music resolution IN PARALLEL so YouTube AAC starts with 0 extra wait if JioSaavn misses!
             if LibraryStore.shared.jioSaavnEnabled && track.source == .youtubeMusic {
-                JioSaavnService.shared.resolveStream(for: track, quality: LibraryStore.shared.audioQuality) { [weak self] saavnStream in
+                var jioDone = false
+                var ytDone = false
+                var didStartPlayback = false
+                var cachedYTStream: ResolvedStream?
+                var cachedYTProfile = 0
+                var cachedYTError: Error?
+
+                let tryFallbackToYouTube: () -> Void = { [weak self] in
+                    guard let self = self, !didStartPlayback, self.currentResolutionToken == token else { return }
+                    guard jioDone && ytDone else { return }
+                    didStartPlayback = true
+                    if let stream = cachedYTStream {
+                        self.currentProfileIndex = cachedYTProfile
+                        self.beginPlayback(stream: stream, for: track, token: token, canRetryYouTube: true)
+                    } else {
+                        self.isLoading = false
+                        self.activeQualityLabel = "Error"
+                        NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
+                        NotificationCenter.default.post(
+                            name: .playerErrorDidOccur,
+                            object: cachedYTError?.localizedDescription ?? "Could not play this track."
+                        )
+                    }
+                }
+
+                // Start YouTube resolution immediately in parallel
+                InnerTubeClient.shared.resolveStream(
+                    videoId: track.id,
+                    quality: LibraryStore.shared.audioQuality,
+                    startProfileIndex: 0
+                ) { [weak self] ytStream, usedIndex, error in
                     guard let self = self, self.currentResolutionToken == token else { return }
+                    ytDone = true
+                    cachedYTStream = ytStream
+                    cachedYTProfile = usedIndex
+                    cachedYTError = error
+                    tryFallbackToYouTube()
+                }
+
+                // Start JioSaavn lookup in parallel (capped at 2.2s so slow JioSaavn never stalls AAC startup)
+                JioSaavnService.shared.resolveStream(for: track, quality: LibraryStore.shared.audioQuality) { [weak self] saavnStream in
+                    guard let self = self, !didStartPlayback, self.currentResolutionToken == token else { return }
+                    jioDone = true
                     if let stream = saavnStream {
+                        didStartPlayback = true
                         self.isUsingExternalAudio = true
                         self.beginPlayback(stream: stream, for: track, token: token)
-                        return
+                    } else {
+                        tryFallbackToYouTube()
                     }
-                    // 4. Fallback to original YouTube Music
-                    self.resolveYouTubeAndPlay(track: track, token: token, startProfileIndex: 0)
+                }
+
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) { [weak self] in
+                    guard let self = self, !didStartPlayback, self.currentResolutionToken == token else { return }
+                    if !jioDone {
+                        jioDone = true
+                        tryFallbackToYouTube()
+                    }
                 }
                 return
             }
