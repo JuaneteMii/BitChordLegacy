@@ -12,9 +12,9 @@ final class ChunkedAudioResourceLoader: NSObject, AVAssetResourceLoaderDelegate 
     private var totalContentLength: Int64
     private let session: URLSession
     private let queue = DispatchQueue(label: "app.bitchord.legacy.resourceloader")
-    private let blockSize: Int64 = 256 * 1024 // 256 KB blocks: fast, low RAM, zero 1MB YouTube resets
+    private let blockSize: Int64 = 128 * 1024 // 128 KB blocks (~8s audio): ultra-fast startup on iOS 12, zero 1MB YouTube resets
     private var blockCache: [Int64: Data] = [:]
-    private let maxCachedBlocks = 24 // ~6 MB max RAM per track
+    private let maxCachedBlocks = 32 // ~4 MB max RAM per track (safe for 1 GB iPhone 6 / iPad Air)
     private var tasksByRequest: [ObjectIdentifier: URLSessionDataTask] = [:]
     private var isCancelled = false
 

@@ -162,7 +162,7 @@ final class ArtistDetailViewController: UIViewController, UITableViewDataSource,
             self.title = prof.name
             self.nameLabel.text = prof.name
             self.subtitleLabel.text = prof.subscribers ?? prof.description ?? ""
-            if let urlStr = prof.artworkURLString, let url = URL(string: urlStr) {
+            if let url = prof.artworkURL {
                 ImageLoader.shared.load(url) { [weak self] img in
                     if let img = img { self?.bannerImageView.image = img }
                 }

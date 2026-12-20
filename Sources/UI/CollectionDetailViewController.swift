@@ -160,7 +160,7 @@ final class CollectionDetailViewController: UIViewController, UITableViewDataSou
             self.spinner.stopAnimating()
             if let t = title, !t.isEmpty { self.headerTitleLabel.text = t }
             if let s = subtitle, !s.isEmpty { self.headerSubtitleLabel.text = s }
-            if let artStr = artwork, let url = URL(string: artStr) {
+            if let url = ArtworkURLUpgrader.upgrade(artwork, size: 1000) {
                 ImageLoader.shared.load(url) { [weak self] img in
                     if let img = img { self?.headerArtwork.image = img }
                 }

@@ -261,7 +261,11 @@ final class AudioPlayerManager {
     func play() {
         guard currentTrack != nil else { return }
         configureAudioSession()
-        player.play()
+        if activeResourceLoader != nil {
+            player.playImmediately(atRate: 1.0)
+        } else {
+            player.play()
+        }
         isPlaying = true
         updateNowPlayingInfo()
         NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
@@ -495,11 +499,23 @@ final class AudioPlayerManager {
         activeResourceLoader = nil
 
         let asset: AVURLAsset
-        if !stream.url.isFileURL && stream.fileExtension == "m4a" && stream.url.host?.contains("googlevideo.com") == true {
-            // Serve YouTube fragmented M4A via 512 KB chunked Range requests so iOS 12 never cuts off at ~1 minute!
-            let loader = ChunkedAudioResourceLoader(realURL: stream.url, headers: stream.headers, contentLength: stream.contentLength)
-            activeResourceLoader = loader
-            asset = loader.makeAsset()
+        var usesChunkedProxy = false
+        let isYouTubeFMP4 = !stream.url.isFileURL && stream.fileExtension == "m4a" && stream.url.host?.contains("googlevideo.com") == true
+        if isYouTubeFMP4 {
+            if #available(iOS 15.0, *) {
+                // iOS 15+ AVPlayer natively reconnects googlevideo.com Range requests with instant startup
+                if !stream.headers.isEmpty {
+                    asset = AVURLAsset(url: stream.url, options: ["AVURLAssetHTTPHeaderFieldsKey": stream.headers])
+                } else {
+                    asset = AVURLAsset(url: stream.url)
+                }
+            } else {
+                // iOS 12-14: serve YouTube fMP4 via 128 KB chunked Range requests so AVPlayer never cuts off at ~1 minute
+                let loader = ChunkedAudioResourceLoader(realURL: stream.url, headers: stream.headers, contentLength: stream.contentLength)
+                activeResourceLoader = loader
+                usesChunkedProxy = true
+                asset = loader.makeAsset()
+            }
         } else if !stream.headers.isEmpty && !stream.url.isFileURL {
             asset = AVURLAsset(url: stream.url, options: ["AVURLAssetHTTPHeaderFieldsKey": stream.headers])
         } else {
@@ -507,10 +523,18 @@ final class AudioPlayerManager {
         }
 
         let item = AVPlayerItem(asset: asset)
+        // Limit forward buffer to 4 seconds so iOS 12 starts playing immediately instead of downloading the whole song
+        item.preferredForwardBufferDuration = 4.0
 
         itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] observedItem, _ in
             guard let self = self, self.currentResolutionToken == token else { return }
-            if observedItem.status == .failed {
+            if observedItem.status == .readyToPlay {
+                DispatchQueue.main.async {
+                    if self.isPlaying && self.currentResolutionToken == token {
+                        self.player.playImmediately(atRate: 1.0)
+                    }
+                }
+            } else if observedItem.status == .failed {
                 DispatchQueue.main.async {
                     if canRetryYouTube {
                         self.resolveYouTubeAndPlay(track: track, token: token, startProfileIndex: self.currentProfileIndex + 1)
@@ -548,23 +572,29 @@ final class AudioPlayerManager {
             self.handleTrackFinished()
         }
 
-        // Auto-resume if iOS 12 AVPlayer briefly stalls waiting for the next 256 KB Range chunk
+        // Auto-resume if iOS 12 AVPlayer briefly stalls waiting for the next 128 KB Range chunk
         stallObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemPlaybackStalled,
             object: item,
             queue: .main
         ) { [weak self] _ in
             guard let self = self, self.isPlaying, self.currentResolutionToken == token else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                 if self.isPlaying && self.currentResolutionToken == token {
-                    self.player.play()
+                    self.player.playImmediately(atRate: 1.0)
                 }
             }
         }
 
         configureAudioSession()
-        player.automaticallyWaitsToMinimizeStalling = true
-        player.play()
+        // On iOS 12-14 with custom resource loader, automaticallyWaitsToMinimizeStalling = true makes AVPlayer wait
+        // until the entire song finishes downloading; disabling it lets audio start after the first 128 KB!
+        player.automaticallyWaitsToMinimizeStalling = !usesChunkedProxy
+        if usesChunkedProxy {
+            player.playImmediately(atRate: 1.0)
+        } else {
+            player.play()
+        }
         isLoading = false
         isPlaying = true
         activeQualityLabel = stream.qualityLabel
