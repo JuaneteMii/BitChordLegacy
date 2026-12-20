@@ -1,0 +1,308 @@
+import UIKit
+
+enum Theme {
+    static let background = UIColor(red: 0.04, green: 0.04, blue: 0.05, alpha: 1.0)         // #0A0A0D
+    static let surface = UIColor(red: 0.09, green: 0.09, blue: 0.11, alpha: 1.0)            // #17171C
+    static let elevated = UIColor(red: 0.14, green: 0.14, blue: 0.17, alpha: 1.0)           // #24242B
+    static let separator = UIColor(white: 1.0, alpha: 0.10)
+    static let accent = UIColor(red: 0.98, green: 0.14, blue: 0.24, alpha: 1.0)             // BitChord / Apple Music Red #FA243C
+    static let losslessBadge = UIColor(red: 0.95, green: 0.72, blue: 0.22, alpha: 1.0)      // Gold Hi-Res/Lossless
+    static let textPrimary = UIColor.white
+    static let textSecondary = UIColor(white: 0.68, alpha: 1.0)
+    static let textTertiary = UIColor(white: 0.45, alpha: 1.0)
+
+    static func applyGlobalAppearance() {
+        let navAppearance = UINavigationBar.appearance()
+        navAppearance.barStyle = .black
+        navAppearance.isTranslucent = true
+        navAppearance.barTintColor = background
+        navAppearance.tintColor = accent
+        navAppearance.titleTextAttributes = [.foregroundColor: textPrimary]
+        navAppearance.largeTitleTextAttributes = [.foregroundColor: textPrimary]
+
+        let tabAppearance = UITabBar.appearance()
+        tabAppearance.barStyle = .black
+        tabAppearance.isTranslucent = true
+        tabAppearance.barTintColor = UIColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 0.95)
+        tabAppearance.tintColor = accent
+        tabAppearance.unselectedItemTintColor = textSecondary
+
+        if #available(iOS 13.0, *) {
+            let navBarApp = UINavigationBarAppearance()
+            navBarApp.configureWithOpaqueBackground()
+            navBarApp.backgroundColor = background
+            navBarApp.shadowColor = .clear
+            navBarApp.titleTextAttributes = [.foregroundColor: textPrimary]
+            navBarApp.largeTitleTextAttributes = [.foregroundColor: textPrimary]
+            navAppearance.standardAppearance = navBarApp
+            navAppearance.scrollEdgeAppearance = navBarApp
+
+            let tabBarApp = UITabBarAppearance()
+            tabBarApp.configureWithOpaqueBackground()
+            tabBarApp.backgroundColor = UIColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 0.96)
+            tabBarApp.shadowColor = separator
+            tabAppearance.standardAppearance = tabBarApp
+            if #available(iOS 15.0, *) {
+                tabAppearance.scrollEdgeAppearance = tabBarApp
+            }
+        }
+    }
+}
+
+/// Crisp CoreGraphics vector icons that render identically from iOS 12 to iOS 18+ without requiring SF Symbols.
+enum IconFactory {
+    enum Name {
+        case home, search, library, settings
+        case play, pause, next, previous
+        case shuffle, repeatMode, heart, heartFilled
+        case queue, lyrics, more, download, checkmark
+        case chevronDown, chevronRight, plus, musicNote, trash, airplay
+    }
+
+    static func image(_ name: Name, size: CGFloat = 22, color: UIColor = .white) -> UIImage {
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
+        let img = renderer.image { ctx in
+            let cg = ctx.cgContext
+            cg.setStrokeColor(color.cgColor)
+            cg.setFillColor(color.cgColor)
+            cg.setLineCap(.round)
+            cg.setLineJoin(.round)
+            let s = size
+            let lw = max(1.6, s * 0.085)
+            cg.setLineWidth(lw)
+
+            switch name {
+            case .home:
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: s * 0.14, y: s * 0.48))
+                p.addLine(to: CGPoint(x: s * 0.50, y: s * 0.15))
+                p.addLine(to: CGPoint(x: s * 0.86, y: s * 0.48))
+                p.move(to: CGPoint(x: s * 0.24, y: s * 0.44))
+                p.addLine(to: CGPoint(x: s * 0.24, y: s * 0.85))
+                p.addLine(to: CGPoint(x: s * 0.76, y: s * 0.85))
+                p.addLine(to: CGPoint(x: s * 0.76, y: s * 0.44))
+                p.lineWidth = lw
+                p.stroke()
+
+            case .search:
+                let r = s * 0.28
+                let center = CGPoint(x: s * 0.43, y: s * 0.43)
+                let circle = UIBezierPath(arcCenter: center, radius: r, startAngle: 0, endAngle: .pi * 2, clockwise: true)
+                circle.lineWidth = lw
+                circle.stroke()
+                let handle = UIBezierPath()
+                handle.move(to: CGPoint(x: s * 0.64, y: s * 0.64))
+                handle.addLine(to: CGPoint(x: s * 0.86, y: s * 0.86))
+                handle.lineWidth = lw * 1.15
+                handle.stroke()
+
+            case .library:
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: s * 0.20, y: s * 0.22))
+                p.addLine(to: CGPoint(x: s * 0.20, y: s * 0.82))
+                p.move(to: CGPoint(x: s * 0.44, y: s * 0.22))
+                p.addLine(to: CGPoint(x: s * 0.44, y: s * 0.82))
+                p.move(to: CGPoint(x: s * 0.64, y: s * 0.26))
+                p.addLine(to: CGPoint(x: s * 0.82, y: s * 0.82))
+                p.lineWidth = lw * 1.1
+                p.stroke()
+
+            case .settings:
+                let center = CGPoint(x: s * 0.5, y: s * 0.5)
+                let inner = UIBezierPath(arcCenter: center, radius: s * 0.16, startAngle: 0, endAngle: .pi * 2, clockwise: true)
+                inner.lineWidth = lw
+                inner.stroke()
+                let outer = UIBezierPath(arcCenter: center, radius: s * 0.34, startAngle: 0, endAngle: .pi * 2, clockwise: true)
+                outer.setLineDash([s * 0.14, s * 0.12], count: 2, phase: 0)
+                outer.lineWidth = lw * 1.2
+                outer.stroke()
+
+            case .play:
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: s * 0.26, y: s * 0.16))
+                p.addLine(to: CGPoint(x: s * 0.84, y: s * 0.50))
+                p.addLine(to: CGPoint(x: s * 0.26, y: s * 0.84))
+                p.close()
+                p.fill()
+
+            case .pause:
+                let r1 = UIBezierPath(roundedRect: CGRect(x: s * 0.24, y: s * 0.18, width: s * 0.18, height: s * 0.64), cornerRadius: s * 0.05)
+                let r2 = UIBezierPath(roundedRect: CGRect(x: s * 0.58, y: s * 0.18, width: s * 0.18, height: s * 0.64), cornerRadius: s * 0.05)
+                r1.fill()
+                r2.fill()
+
+            case .next:
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: s * 0.18, y: s * 0.22))
+                p.addLine(to: CGPoint(x: s * 0.66, y: s * 0.50))
+                p.addLine(to: CGPoint(x: s * 0.18, y: s * 0.78))
+                p.close()
+                p.fill()
+                let bar = UIBezierPath(roundedRect: CGRect(x: s * 0.72, y: s * 0.22, width: s * 0.12, height: s * 0.56), cornerRadius: s * 0.04)
+                bar.fill()
+
+            case .previous:
+                let bar = UIBezierPath(roundedRect: CGRect(x: s * 0.16, y: s * 0.22, width: s * 0.12, height: s * 0.56), cornerRadius: s * 0.04)
+                bar.fill()
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: s * 0.82, y: s * 0.22))
+                p.addLine(to: CGPoint(x: s * 0.34, y: s * 0.50))
+                p.addLine(to: CGPoint(x: s * 0.82, y: s * 0.78))
+                p.close()
+                p.fill()
+
+            case .shuffle:
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: s * 0.16, y: s * 0.30))
+                p.addLine(to: CGPoint(x: s * 0.36, y: s * 0.30))
+                p.addLine(to: CGPoint(x: s * 0.64, y: s * 0.70))
+                p.addLine(to: CGPoint(x: s * 0.84, y: s * 0.70))
+                p.move(to: CGPoint(x: s * 0.16, y: s * 0.70))
+                p.addLine(to: CGPoint(x: s * 0.36, y: s * 0.70))
+                p.addLine(to: CGPoint(x: s * 0.64, y: s * 0.30))
+                p.addLine(to: CGPoint(x: s * 0.84, y: s * 0.30))
+                p.lineWidth = lw
+                p.stroke()
+
+            case .repeatMode:
+                let rect = CGRect(x: s * 0.18, y: s * 0.28, width: s * 0.64, height: s * 0.44)
+                let p = UIBezierPath(roundedRect: rect, cornerRadius: s * 0.14)
+                p.lineWidth = lw
+                p.stroke()
+
+            case .heart, .heartFilled:
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: s * 0.50, y: s * 0.82))
+                p.addCurve(to: CGPoint(x: s * 0.15, y: s * 0.38),
+                           controlPoint1: CGPoint(x: s * 0.20, y: s * 0.64),
+                           controlPoint2: CGPoint(x: s * 0.12, y: s * 0.50))
+                p.addArc(withCenter: CGPoint(x: s * 0.33, y: s * 0.34), radius: s * 0.18, startAngle: .pi, endAngle: 0, clockwise: true)
+                p.addArc(withCenter: CGPoint(x: s * 0.67, y: s * 0.34), radius: s * 0.18, startAngle: .pi, endAngle: 0, clockwise: true)
+                p.addCurve(to: CGPoint(x: s * 0.50, y: s * 0.82),
+                           controlPoint1: CGPoint(x: s * 0.88, y: s * 0.50),
+                           controlPoint2: CGPoint(x: s * 0.80, y: s * 0.64))
+                p.close()
+                if name == .heartFilled {
+                    p.fill()
+                } else {
+                    p.lineWidth = lw
+                    p.stroke()
+                }
+
+            case .queue:
+                let p = UIBezierPath()
+                for y in [0.28, 0.50, 0.72] as [CGFloat] {
+                    p.move(to: CGPoint(x: s * 0.18, y: s * y))
+                    p.addLine(to: CGPoint(x: s * 0.82, y: s * y))
+                }
+                p.lineWidth = lw
+                p.stroke()
+
+            case .lyrics:
+                let rect = UIBezierPath(roundedRect: CGRect(x: s * 0.18, y: s * 0.20, width: s * 0.64, height: s * 0.54), cornerRadius: s * 0.12)
+                rect.lineWidth = lw
+                rect.stroke()
+                let line = UIBezierPath()
+                line.move(to: CGPoint(x: s * 0.32, y: s * 0.40))
+                line.addLine(to: CGPoint(x: s * 0.68, y: s * 0.40))
+                line.move(to: CGPoint(x: s * 0.32, y: s * 0.56))
+                line.addLine(to: CGPoint(x: s * 0.56, y: s * 0.56))
+                line.lineWidth = lw * 0.9
+                line.stroke()
+
+            case .more:
+                let r = s * 0.08
+                for x in [0.24, 0.50, 0.76] as [CGFloat] {
+                    UIBezierPath(ovalIn: CGRect(x: s * x - r, y: s * 0.5 - r, width: r * 2, height: r * 2)).fill()
+                }
+
+            case .download:
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: s * 0.50, y: s * 0.16))
+                p.addLine(to: CGPoint(x: s * 0.50, y: s * 0.66))
+                p.move(to: CGPoint(x: s * 0.30, y: s * 0.48))
+                p.addLine(to: CGPoint(x: s * 0.50, y: s * 0.68))
+                p.addLine(to: CGPoint(x: s * 0.70, y: s * 0.48))
+                p.move(to: CGPoint(x: s * 0.20, y: s * 0.82))
+                p.addLine(to: CGPoint(x: s * 0.80, y: s * 0.82))
+                p.lineWidth = lw
+                p.stroke()
+
+            case .checkmark:
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: s * 0.20, y: s * 0.52))
+                p.addLine(to: CGPoint(x: s * 0.42, y: s * 0.74))
+                p.addLine(to: CGPoint(x: s * 0.82, y: s * 0.28))
+                p.lineWidth = lw * 1.15
+                p.stroke()
+
+            case .chevronDown:
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: s * 0.22, y: s * 0.36))
+                p.addLine(to: CGPoint(x: s * 0.50, y: s * 0.64))
+                p.addLine(to: CGPoint(x: s * 0.78, y: s * 0.36))
+                p.lineWidth = lw * 1.2
+                p.stroke()
+
+            case .chevronRight:
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: s * 0.36, y: s * 0.22))
+                p.addLine(to: CGPoint(x: s * 0.64, y: s * 0.50))
+                p.addLine(to: CGPoint(x: s * 0.36, y: s * 0.78))
+                p.lineWidth = lw * 1.1
+                p.stroke()
+
+            case .plus:
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: s * 0.50, y: s * 0.20))
+                p.addLine(to: CGPoint(x: s * 0.50, y: s * 0.80))
+                p.move(to: CGPoint(x: s * 0.20, y: s * 0.50))
+                p.addLine(to: CGPoint(x: s * 0.80, y: s * 0.50))
+                p.lineWidth = lw * 1.15
+                p.stroke()
+
+            case .musicNote:
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: s * 0.40, y: s * 0.72))
+                p.addLine(to: CGPoint(x: s * 0.40, y: s * 0.24))
+                p.addLine(to: CGPoint(x: s * 0.78, y: s * 0.16))
+                p.addLine(to: CGPoint(x: s * 0.78, y: s * 0.64))
+                p.lineWidth = lw
+                p.stroke()
+                UIBezierPath(ovalIn: CGRect(x: s * 0.22, y: s * 0.64, width: s * 0.20, height: s * 0.16)).fill()
+                UIBezierPath(ovalIn: CGRect(x: s * 0.60, y: s * 0.56, width: s * 0.20, height: s * 0.16)).fill()
+
+            case .trash:
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: s * 0.20, y: s * 0.28))
+                p.addLine(to: CGPoint(x: s * 0.80, y: s * 0.28))
+                p.move(to: CGPoint(x: s * 0.38, y: s * 0.20))
+                p.addLine(to: CGPoint(x: s * 0.62, y: s * 0.20))
+                p.move(to: CGPoint(x: s * 0.28, y: s * 0.28))
+                p.addLine(to: CGPoint(x: s * 0.32, y: s * 0.82))
+                p.addLine(to: CGPoint(x: s * 0.68, y: s * 0.82))
+                p.addLine(to: CGPoint(x: s * 0.72, y: s * 0.28))
+                p.lineWidth = lw
+                p.stroke()
+
+            case .airplay:
+                let p = UIBezierPath()
+                p.move(to: CGPoint(x: s * 0.26, y: s * 0.64))
+                p.addLine(to: CGPoint(x: s * 0.16, y: s * 0.64))
+                p.addLine(to: CGPoint(x: s * 0.16, y: s * 0.24))
+                p.addLine(to: CGPoint(x: s * 0.84, y: s * 0.24))
+                p.addLine(to: CGPoint(x: s * 0.84, y: s * 0.64))
+                p.addLine(to: CGPoint(x: s * 0.74, y: s * 0.64))
+                p.lineWidth = lw
+                p.stroke()
+                let tri = UIBezierPath()
+                tri.move(to: CGPoint(x: s * 0.50, y: s * 0.56))
+                tri.addLine(to: CGPoint(x: s * 0.68, y: s * 0.82))
+                tri.addLine(to: CGPoint(x: s * 0.32, y: s * 0.82))
+                tri.close()
+                tri.fill()
+            }
+        }
+        return img.withRenderingMode(.alwaysTemplate)
+    }
+}

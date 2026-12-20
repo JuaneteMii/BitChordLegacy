@@ -1,0 +1,141 @@
+import Foundation
+
+enum AudioSourceKind: String, Codable {
+    case youtubeMusic = "YouTube Music"
+    case addon = "Addon"
+    case subsonic = "Subsonic"
+    case local = "Local"
+}
+
+enum AudioQualityPreference: String, Codable, CaseIterable {
+    case max = "Máxima (Lossless / 256k)"
+    case high = "Alta (AAC)"
+    case normal = "Normal (Ahorro de datos)"
+}
+
+struct Track: Codable, Equatable, Hashable {
+    let id: String              // YouTube videoId or external track id
+    let title: String
+    let artist: String
+    let album: String?
+    let durationSeconds: TimeInterval
+    let artworkURLString: String?
+    let source: AudioSourceKind
+    let directStreamURLString: String?
+    let qualityLabel: String?
+
+    init(
+        id: String,
+        title: String,
+        artist: String,
+        album: String? = nil,
+        durationSeconds: TimeInterval = 0,
+        artworkURLString: String? = nil,
+        source: AudioSourceKind = .youtubeMusic,
+        directStreamURLString: String? = nil,
+        qualityLabel: String? = nil
+    ) {
+        self.id = id
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.durationSeconds = durationSeconds
+        self.artworkURLString = artworkURLString
+        self.source = source
+        self.directStreamURLString = directStreamURLString
+        self.qualityLabel = qualityLabel
+    }
+
+    var artworkURL: URL? {
+        guard let str = artworkURLString else { return nil }
+        return URL(string: str)
+    }
+
+    var highResArtworkURL: URL? {
+        guard let str = artworkURLString else { return nil }
+        // Upgrade Google/YouTube Music thumbnail dimensions (e.g. w120-h120 -> w800-h800)
+        let upgraded = str
+            .replacingOccurrences(of: "w60-h60", with: "w800-h800")
+            .replacingOccurrences(of: "w120-h120", with: "w800-h800")
+            .replacingOccurrences(of: "w226-h226", with: "w800-h800")
+            .replacingOccurrences(of: "=s120", with: "=s800")
+        return URL(string: upgraded) ?? URL(string: str)
+    }
+
+    var formattedDuration: String {
+        guard durationSeconds > 0 else { return "" }
+        let total = Int(durationSeconds)
+        let mins = total / 60
+        let secs = total % 60
+        return String(format: "%d:%02d", mins, secs)
+    }
+}
+
+struct ResolvedStream {
+    let url: URL
+    let headers: [String: String]
+    let qualityLabel: String
+    let sourceName: String
+    let isLossless: Bool
+    let fileExtension: String
+}
+
+enum CollectionKind: String, Codable {
+    case album
+    case playlist
+    case artist
+}
+
+struct MusicCollection: Codable, Equatable {
+    let id: String      // browseId
+    let title: String
+    let subtitle: String
+    let artworkURLString: String?
+    let kind: CollectionKind
+
+    var artworkURL: URL? {
+        guard let str = artworkURLString else { return nil }
+        return URL(string: str)
+    }
+}
+
+struct HomeShelf {
+    let title: String
+    let tracks: [Track]
+    let collections: [MusicCollection]
+}
+
+struct UserPlaylist: Codable, Equatable {
+    let id: String
+    var name: String
+    var tracks: [Track]
+    let createdAt: Date
+}
+
+enum ExternalServerType: String, Codable, CaseIterable {
+    case bitChordAddon = "BitChord Addon (manifest.json)"
+    case subsonic = "Subsonic / Navidrome"
+    case customJSON = "Servidor JSON / HTTP"
+}
+
+struct ExternalSourceConfig: Codable, Equatable {
+    let id: String
+    var name: String
+    var type: ExternalServerType
+    var baseURL: String
+    var username: String?
+    var passwordOrToken: String?
+    var isEnabled: Bool
+    var priority: Int
+}
+
+struct LyricLine: Equatable {
+    let time: TimeInterval?   // nil for unsynced plain lyrics
+    let text: String
+}
+
+struct LyricsResult {
+    let lines: [LyricLine]
+    let isSynced: Bool
+    let provider: String
+}

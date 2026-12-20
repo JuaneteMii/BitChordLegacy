@@ -1,0 +1,181 @@
+import UIKit
+
+final class MiniPlayerBar: UIView {
+    var onTap: (() -> Void)?
+
+    private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+    private let artworkView = UIImageView()
+    private let titleLabel = UILabel()
+    private let artistLabel = UILabel()
+    private let playPauseButton = UIButton(type: .system)
+    private let nextButton = UIButton(type: .system)
+    private let spinner = UIActivityIndicatorView(style: .white)
+    private let progressBar = UIProgressView(progressViewStyle: .bar)
+
+    private var imageTask: URLSessionDataTask?
+    private var lastTrackId: String?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        setupUI()
+        observePlayer()
+        refreshState()
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        setupUI()
+        observePlayer()
+        refreshState()
+    }
+
+    private func setupUI() {
+        backgroundColor = UIColor(red: 0.11, green: 0.11, blue: 0.14, alpha: 0.96)
+        layer.cornerRadius = 14
+        layer.masksToBounds = true
+        layer.borderWidth = 0.5
+        layer.borderColor = UIColor(white: 1.0, alpha: 0.14).cgColor
+
+        blurView.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(blurView)
+
+        artworkView.translatesAutoresizingMaskIntoConstraints = false
+        artworkView.contentMode = .scaleAspectFill
+        artworkView.clipsToBounds = true
+        artworkView.layer.cornerRadius = 7
+        artworkView.backgroundColor = Theme.elevated
+        artworkView.tintColor = Theme.textTertiary
+        artworkView.image = IconFactory.image(.musicNote, size: 20, color: Theme.textTertiary)
+
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
+        titleLabel.textColor = Theme.textPrimary
+
+        artistLabel.translatesAutoresizingMaskIntoConstraints = false
+        artistLabel.font = UIFont.systemFont(ofSize: 12, weight: .regular)
+        artistLabel.textColor = Theme.textSecondary
+
+        playPauseButton.translatesAutoresizingMaskIntoConstraints = false
+        playPauseButton.tintColor = Theme.textPrimary
+        playPauseButton.addTarget(self, action: #selector(handlePlayPause), for: .touchUpInside)
+
+        nextButton.translatesAutoresizingMaskIntoConstraints = false
+        nextButton.setImage(IconFactory.image(.next, size: 20, color: .white), for: .normal)
+        nextButton.tintColor = Theme.textPrimary
+        nextButton.addTarget(self, action: #selector(handleNext), for: .touchUpInside)
+
+        spinner.translatesAutoresizingMaskIntoConstraints = false
+        spinner.hidesWhenStopped = true
+
+        progressBar.translatesAutoresizingMaskIntoConstraints = false
+        progressBar.progressTintColor = Theme.accent
+        progressBar.trackTintColor = UIColor(white: 1.0, alpha: 0.12)
+
+        addSubview(artworkView)
+        addSubview(titleLabel)
+        addSubview(artistLabel)
+        addSubview(playPauseButton)
+        addSubview(spinner)
+        addSubview(nextButton)
+        addSubview(progressBar)
+
+        NSLayoutConstraint.activate([
+            blurView.topAnchor.constraint(equalTo: topAnchor),
+            blurView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            blurView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            blurView.trailingAnchor.constraint(equalTo: trailingAnchor),
+
+            artworkView.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            artworkView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            artworkView.widthAnchor.constraint(equalToConstant: 42),
+            artworkView.heightAnchor.constraint(equalToConstant: 42),
+
+            nextButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            nextButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            nextButton.widthAnchor.constraint(equalToConstant: 34),
+            nextButton.heightAnchor.constraint(equalToConstant: 34),
+
+            playPauseButton.trailingAnchor.constraint(equalTo: nextButton.leadingAnchor, constant: -4),
+            playPauseButton.centerYAnchor.constraint(equalTo: centerYAnchor),
+            playPauseButton.widthAnchor.constraint(equalToConstant: 36),
+            playPauseButton.heightAnchor.constraint(equalToConstant: 36),
+
+            spinner.centerXAnchor.constraint(equalTo: playPauseButton.centerXAnchor),
+            spinner.centerYAnchor.constraint(equalTo: playPauseButton.centerYAnchor),
+
+            titleLabel.leadingAnchor.constraint(equalTo: artworkView.trailingAnchor, constant: 10),
+            titleLabel.trailingAnchor.constraint(equalTo: playPauseButton.leadingAnchor, constant: -8),
+            titleLabel.topAnchor.constraint(equalTo: topAnchor, constant: 11),
+
+            artistLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
+            artistLabel.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
+            artistLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 2),
+
+            progressBar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            progressBar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            progressBar.bottomAnchor.constraint(equalTo: bottomAnchor),
+            progressBar.heightAnchor.constraint(equalToConstant: 2)
+        ])
+
+        let tap = UITapGestureRecognizer(target: self, action: #selector(handleBarTap))
+        addGestureRecognizer(tap)
+    }
+
+    private func observePlayer() {
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshState), name: .playerStateDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshTime), name: .playerTimeDidUpdate, object: nil)
+    }
+
+    @objc private func refreshState() {
+        let pm = AudioPlayerManager.shared
+        guard let track = pm.currentTrack else {
+            isHidden = true
+            return
+        }
+        isHidden = false
+        titleLabel.text = track.title
+        artistLabel.text = pm.activeQualityLabel.isEmpty ? track.artist : "\(track.artist) • \(pm.activeQualityLabel)"
+
+        if pm.isLoading {
+            playPauseButton.isHidden = true
+            spinner.startAnimating()
+        } else {
+            spinner.stopAnimating()
+            playPauseButton.isHidden = false
+            let icon: IconFactory.Name = pm.isPlaying ? .pause : .play
+            playPauseButton.setImage(IconFactory.image(icon, size: 22, color: .white), for: .normal)
+        }
+
+        if lastTrackId != track.id {
+            lastTrackId = track.id
+            imageTask?.cancel()
+            artworkView.image = IconFactory.image(.musicNote, size: 20, color: Theme.textTertiary)
+            imageTask = ImageLoader.shared.load(track.artworkURL) { [weak self] img in
+                if let img = img {
+                    self?.artworkView.image = img
+                }
+            }
+        }
+    }
+
+    @objc private func refreshTime() {
+        let pm = AudioPlayerManager.shared
+        if pm.duration > 0 {
+            progressBar.setProgress(Float(pm.currentTime / pm.duration), animated: false)
+        } else {
+            progressBar.setProgress(0, animated: false)
+        }
+    }
+
+    @objc private func handlePlayPause() {
+        AudioPlayerManager.shared.togglePlayPause()
+    }
+
+    @objc private func handleNext() {
+        AudioPlayerManager.shared.nextTrack()
+    }
+
+    @objc private func handleBarTap() {
+        onTap?()
+    }
+}

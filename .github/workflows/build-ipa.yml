@@ -1,0 +1,64 @@
+name: Build iOS 12+ IPA
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 16 (supports iOS 12.0+)
+        run: |
+          XCODE_APP="$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -n 1)"
+          if [[ -z "$XCODE_APP" ]]; then
+            XCODE_APP="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | head -n 1)"
+          fi
+          echo "Using Xcode: $XCODE_APP"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+
+      - name: Build unsigned Release .app (iOS 12.0+, arm64)
+        run: |
+          xcodebuild \
+            -project BitChordLegacy.xcodeproj \
+            -scheme BitChordLegacy \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            IPHONEOS_DEPLOYMENT_TARGET=12.0 \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA (AppSync / TrollStore / Sideloadly ready)
+        run: |
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/BitChordLegacy.app"
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          # Ad-hoc sign so TrollStore & AppSync accept the binary cleanly
+          codesign --force --deep --sign - "build/Payload/BitChordLegacy.app" || true
+          cd build
+          zip -r -9 BitChordLegacy-iOS12-unsigned.ipa Payload
+          ls -lh BitChordLegacy-iOS12-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BitChordLegacy-iOS12-IPA
+          path: build/BitChordLegacy-iOS12-unsigned.ipa
+          retention-days: 30

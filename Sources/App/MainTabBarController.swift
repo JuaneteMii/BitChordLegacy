@@ -1,0 +1,79 @@
+import UIKit
+
+final class MainTabBarController: UITabBarController {
+    private let miniPlayer = MiniPlayerBar()
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        return .lightContent
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = Theme.background
+        setupTabs()
+        setupMiniPlayer()
+        observeErrors()
+    }
+
+    private func setupTabs() {
+        let home = UINavigationController(rootViewController: HomeViewController())
+        home.tabBarItem = UITabBarItem(
+            title: "Inicio",
+            image: IconFactory.image(.home, size: 22, color: Theme.textSecondary),
+            selectedImage: IconFactory.image(.home, size: 22, color: Theme.accent)
+        )
+
+        let search = UINavigationController(rootViewController: SearchViewController())
+        search.tabBarItem = UITabBarItem(
+            title: "Buscar",
+            image: IconFactory.image(.search, size: 22, color: Theme.textSecondary),
+            selectedImage: IconFactory.image(.search, size: 22, color: Theme.accent)
+        )
+
+        let library = UINavigationController(rootViewController: LibraryViewController())
+        library.tabBarItem = UITabBarItem(
+            title: "Biblioteca",
+            image: IconFactory.image(.library, size: 22, color: Theme.textSecondary),
+            selectedImage: IconFactory.image(.library, size: 22, color: Theme.accent)
+        )
+
+        let settings = UINavigationController(rootViewController: SettingsViewController())
+        settings.tabBarItem = UITabBarItem(
+            title: "Ajustes",
+            image: IconFactory.image(.settings, size: 22, color: Theme.textSecondary),
+            selectedImage: IconFactory.image(.settings, size: 22, color: Theme.accent)
+        )
+
+        viewControllers = [home, search, library, settings]
+    }
+
+    private func setupMiniPlayer() {
+        miniPlayer.translatesAutoresizingMaskIntoConstraints = false
+        miniPlayer.onTap = { [weak self] in
+            let nowPlaying = NowPlayingViewController()
+            nowPlaying.modalPresentationStyle = .fullScreen
+            self?.present(nowPlaying, animated: true)
+        }
+
+        view.addSubview(miniPlayer)
+        NSLayoutConstraint.activate([
+            miniPlayer.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 10),
+            miniPlayer.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -10),
+            miniPlayer.bottomAnchor.constraint(equalTo: tabBar.topAnchor, constant: -8),
+            miniPlayer.heightAnchor.constraint(equalToConstant: 62)
+        ])
+    }
+
+    private func observeErrors() {
+        NotificationCenter.default.addObserver(
+            forName: .playerErrorDidOccur,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let message = (note.object as? String) ?? "Error de reproducción"
+            let alert = UIAlertController(title: "Error de audio", message: message, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            self?.present(alert, animated: true)
+        }
+    }
+}
