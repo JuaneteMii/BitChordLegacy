@@ -93,15 +93,16 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate, 
         }
     }
 
-    /// Matches the Safari Version token to the device's actual WebKit engine (e.g. Version/14.1.2 on iOS 14)
-    /// so Google serves compatible JavaScript and the Continue/Next button responds cleanly.
+    /// On iOS 12-14, uses Google's supported legacy Trident/11 UA so accounts.google.com serves
+    /// `flowName=WebLiteSignIn` (lightweight HTML/ES5 login that never turns blank white on iOS 12 WebKit).
+    /// On iOS 15+, uses Desktop Safari UA for modern GlifWebSignIn.
     private func osMatchedDesktopSafariUA() -> String {
         let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        if major <= 14 {
+            return "Mozilla/5.0 (Windows NT 6.1; WOW64; Trident/7.0; rv:11.0) like Gecko"
+        }
         let safariVer: String
         switch major {
-        case ...12: safariVer = "12.1.2"
-        case 13: safariVer = "13.1.2"
-        case 14: safariVer = "14.1.2"
         case 15: safariVer = "15.6"
         case 16: safariVer = "16.6"
         default: safariVer = "17.6"
@@ -177,16 +178,24 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate, 
         spinner.startAnimating()
     }
 
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        spinner.stopAnimating()
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        spinner.stopAnimating()
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         spinner.stopAnimating()
         guard let host = webView.url?.host?.lowercased() else { return }
-        if host.contains("music.youtube.com") {
+        if host.contains("youtube.com") {
             useProfileButton.isEnabled = true
             bannerLabel.text = L10n.t(
-                "YouTube Music detected. Tap \"Save\" above to finish.",
-                "YouTube Music detectado. Toca «Guardar» arriba para terminar."
+                "YouTube detected. Tap \"Save\" above to finish.",
+                "YouTube detectado. Toca «Guardar» arriba para terminar."
             )
-            bannerLabel.textColor = .white
+            bannerLabel.textColor = Theme.textPrimary
             if !hasCaptured {
                 captureSession(autoDismiss: false)
             }
@@ -223,7 +232,9 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate, 
                 let cookieHeader = byName.map { "\($0.key)=\($0.value)" }.joined(separator: "; ")
                 let sapisid = byName["SAPISID"] ?? byName["__Secure-3PAPISID"] ?? byName["__Secure-1PAPISID"]
 
-                guard let sapisid = sapisid, !sapisid.isEmpty, (loggedIn || autoDismiss) else {
+                // SAPISID only exists in youtube.com cookies after a real Google sign-in,
+                // so accept it even when WebLiteSignIn lands on a minimal YouTube page without window.ytcfg.
+                guard let sapisid = sapisid, !sapisid.isEmpty else {
                     if autoDismiss {
                         DispatchQueue.main.async {
                             let alert = UIAlertController(
