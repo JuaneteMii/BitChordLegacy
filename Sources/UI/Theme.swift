@@ -60,6 +60,39 @@ enum IconFactory {
     }
 
     static func image(_ name: Name, size: CGFloat = 22, color: UIColor = .white) -> UIImage {
+        if #available(iOS 13.0, *) {
+            let symbolName: String
+            switch name {
+            case .home: symbolName = "house.fill"
+            case .search: symbolName = "magnifyingglass"
+            case .library: symbolName = "music.note.list"
+            case .settings: symbolName = "gear"
+            case .play: symbolName = "play.fill"
+            case .pause: symbolName = "pause.fill"
+            case .next: symbolName = "forward.fill"
+            case .previous: symbolName = "backward.fill"
+            case .shuffle: symbolName = "shuffle"
+            case .repeatMode: symbolName = "repeat"
+            case .heart: symbolName = "heart"
+            case .heartFilled: symbolName = "heart.fill"
+            case .queue: symbolName = "list.bullet"
+            case .lyrics: symbolName = "quote.bubble"
+            case .more: symbolName = "ellipsis"
+            case .download: symbolName = "arrow.down.circle"
+            case .checkmark: symbolName = "checkmark.circle.fill"
+            case .chevronDown: symbolName = "chevron.compact.down"
+            case .chevronRight: symbolName = "chevron.right"
+            case .plus: symbolName = "plus"
+            case .musicNote: symbolName = "music.note"
+            case .trash: symbolName = "trash"
+            case .airplay: symbolName = "airplayaudio"
+            }
+            let config = UIImage.SymbolConfiguration(pointSize: size * 0.88, weight: .semibold)
+            if let sym = UIImage(systemName: symbolName, withConfiguration: config) {
+                return sym.withRenderingMode(.alwaysTemplate)
+            }
+        }
+
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
         let img = renderer.image { ctx in
             let cg = ctx.cgContext

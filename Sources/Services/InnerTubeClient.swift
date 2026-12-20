@@ -54,7 +54,41 @@ final class InnerTubeClient {
 
     private func playerProfiles() -> [PlayerClientProfile] {
         return [
-            // 1. ANDROID_MUSIC 8.39.42 — BitChord's primary unciphered, po_token-free audio client
+            // 1. IOS 21.29.1 — Verified live HTTP 200 without login; provides native Apple HLS audio-only manifests (itag 234/233)
+            PlayerClientProfile(
+                name: "IOS_RECENT",
+                clientName: "IOS",
+                clientVersion: "21.29.1",
+                clientId: "5",
+                userAgent: "com.google.ios.youtube/21.29.1 (iPhone16,2; U; CPU iOS 18_5 like Mac OS X;)",
+                extraClientFields: [
+                    "deviceMake": "Apple",
+                    "deviceModel": "iPhone16,2",
+                    "osName": "iPhone",
+                    "osVersion": "18.5.22F70"
+                ],
+                extraBodyFields: [:],
+                origin: nil,
+                attachCookies: false
+            ),
+            // 2. IOS 21.26.4 — secondary iOS build
+            PlayerClientProfile(
+                name: "IOS",
+                clientName: "IOS",
+                clientVersion: "21.26.4",
+                clientId: "5",
+                userAgent: "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+                extraClientFields: [
+                    "deviceMake": "Apple",
+                    "deviceModel": "iPhone16,2",
+                    "osName": "iPhone",
+                    "osVersion": "18.3.2.22D82"
+                ],
+                extraBodyFields: [:],
+                origin: nil,
+                attachCookies: false
+            ),
+            // 3. ANDROID_MUSIC 8.39.42 — works best when signed in
             PlayerClientProfile(
                 name: "ANDROID_MUSIC",
                 clientName: "ANDROID_MUSIC",
@@ -72,41 +106,7 @@ final class InnerTubeClient {
                 origin: nil,
                 attachCookies: true
             ),
-            // 2. IOS 21.29.1 — returns plain unciphered URLs + HLS native for AVPlayer
-            PlayerClientProfile(
-                name: "IOS_RECENT",
-                clientName: "IOS",
-                clientVersion: "21.29.1",
-                clientId: "5",
-                userAgent: "com.google.ios.youtube/21.29.1 (iPhone16,2; U; CPU iOS 18_5 like Mac OS X;)",
-                extraClientFields: [
-                    "deviceMake": "Apple",
-                    "deviceModel": "iPhone16,2",
-                    "osName": "iPhone",
-                    "osVersion": "18.5.22F70"
-                ],
-                extraBodyFields: [:],
-                origin: nil,
-                attachCookies: false
-            ),
-            // 3. IOS 21.26.4 — secondary iOS build
-            PlayerClientProfile(
-                name: "IOS",
-                clientName: "IOS",
-                clientVersion: "21.26.4",
-                clientId: "5",
-                userAgent: "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-                extraClientFields: [
-                    "deviceMake": "Apple",
-                    "deviceModel": "iPhone16,2",
-                    "osName": "iPhone",
-                    "osVersion": "18.3.2.22D82"
-                ],
-                extraBodyFields: [:],
-                origin: nil,
-                attachCookies: false
-            ),
-            // 4. ANDROID_VR 1.65.10 — login-free unciphered fallback
+            // 4. ANDROID_VR 1.65.10 — last resort
             PlayerClientProfile(
                 name: "ANDROID_VR",
                 clientName: "ANDROID_VR",
@@ -290,10 +290,11 @@ final class InnerTubeClient {
         videoId: String,
         quality: AudioQualityPreference,
         startProfileIndex: Int = 0,
+        preferDirectFile: Bool = false,
         completion: @escaping (ResolvedStream?, Int, Error?) -> Void
     ) {
         let profiles = playerProfiles()
-        tryProfile(index: startProfileIndex, profiles: profiles, videoId: videoId, quality: quality, lastError: nil, completion: completion)
+        tryProfile(index: startProfileIndex, profiles: profiles, videoId: videoId, quality: quality, preferDirectFile: preferDirectFile, lastError: nil, completion: completion)
     }
 
     private func tryProfile(
@@ -301,6 +302,7 @@ final class InnerTubeClient {
         profiles: [PlayerClientProfile],
         videoId: String,
         quality: AudioQualityPreference,
+        preferDirectFile: Bool,
         lastError: Error?,
         completion: @escaping (ResolvedStream?, Int, Error?) -> Void
     ) {
@@ -341,7 +343,6 @@ final class InnerTubeClient {
             body[k] = v
         }
 
-        // App clients ALWAYS post to www.youtube.com/youtubei/v1/player (per BitChord PlayerClient.kt)
         let host = (profile.origin == "https://music.youtube.com") ? musicBaseURL : mainBaseURL
         var headers: [String: String] = [
             "Content-Type": "application/json",
@@ -361,25 +362,115 @@ final class InnerTubeClient {
                 self.captureVisitorData(from: json)
                 let status = (json["playabilityStatus"] as? [String: Any])?["status"] as? String
                 if status == "OK" || status == nil,
-                   let resolved = self.extractBestAudioStream(from: json, quality: quality, profile: profile) {
-                    DispatchQueue.main.async { completion(resolved, index, nil) }
-                    return
+                   let streamingData = json["streamingData"] as? [String: Any] {
+                    // For live streaming on iOS 12-18 AVPlayer, prefer dedicated Audio-Only HLS (.m3u8)
+                    // extracted from hlsManifestUrl — AVPlayer plays it 100% natively without fMP4 parse failures!
+                    if !preferDirectFile,
+                       let hlsStr = streamingData["hlsManifestUrl"] as? String,
+                       let hlsURL = URL(string: hlsStr) {
+                        self.extractAudioOnlyHLS(from: hlsURL, quality: quality, profile: profile) { resolvedHLS in
+                            if let resolved = resolvedHLS {
+                                DispatchQueue.main.async { completion(resolved, index, nil) }
+                            } else if let fallback = self.extractDirectAudioStream(from: streamingData, quality: quality, profile: profile) {
+                                DispatchQueue.main.async { completion(fallback, index, nil) }
+                            } else {
+                                self.tryProfile(index: index + 1, profiles: profiles, videoId: videoId, quality: quality, preferDirectFile: preferDirectFile, lastError: error, completion: completion)
+                            }
+                        }
+                        return
+                    }
+
+                    if let resolved = self.extractDirectAudioStream(from: streamingData, quality: quality, profile: profile) {
+                        DispatchQueue.main.async { completion(resolved, index, nil) }
+                        return
+                    }
                 }
             }
-            self.tryProfile(index: index + 1, profiles: profiles, videoId: videoId, quality: quality, lastError: error, completion: completion)
+            self.tryProfile(index: index + 1, profiles: profiles, videoId: videoId, quality: quality, preferDirectFile: preferDirectFile, lastError: error, completion: completion)
         }
     }
 
-    private func extractBestAudioStream(from json: [String: Any], quality: AudioQualityPreference, profile: PlayerClientProfile) -> ResolvedStream? {
-        guard let streamingData = json["streamingData"] as? [String: Any] else { return nil }
-
+    /// Parses YouTube's HLS master manifest and selects the highest-quality TYPE=AUDIO playlist (itag 234 > 233).
+    private func extractAudioOnlyHLS(
+        from masterURL: URL,
+        quality: AudioQualityPreference,
+        profile: PlayerClientProfile,
+        completion: @escaping (ResolvedStream?) -> Void
+    ) {
         var mediaHeaders: [String: String] = ["User-Agent": profile.userAgent]
         if let origin = profile.origin {
             mediaHeaders["Origin"] = origin
             mediaHeaders["Referer"] = "\(origin)/"
         }
 
-        // 1. Prefer adaptive audio/mp4 (AAC/M4A — hardware decoded natively on iOS 12+)
+        var req = URLRequest(url: masterURL)
+        req.setValue(profile.userAgent, forHTTPHeaderField: "User-Agent")
+
+        session.dataTask(with: req) { data, _, _ in
+            guard let data = data, let text = String(data: data, encoding: .utf8) else {
+                // Fallback to master HLS URL directly
+                completion(ResolvedStream(
+                    url: masterURL,
+                    headers: mediaHeaders,
+                    qualityLabel: "AAC · HLS",
+                    sourceName: "YouTube Music",
+                    isLossless: false,
+                    fileExtension: "m3u8"
+                ))
+                return
+            }
+
+            var audioPlaylists: [(itag: Int, url: URL)] = []
+            for line in text.components(separatedBy: .newlines) {
+                guard line.hasPrefix("#EXT-X-MEDIA:"), line.contains("TYPE=AUDIO") else { continue }
+                guard let uriStart = line.range(of: "URI=\"") else { continue }
+                let rest = line[uriStart.upperBound...]
+                guard let uriEnd = rest.firstIndex(of: "\"") else { continue }
+                let uriStr = String(rest[..<uriEnd])
+                guard let url = URL(string: uriStr) else { continue }
+
+                var itag = 233
+                if uriStr.contains("/itag/234/") || line.contains("GROUP-ID=\"234\"") {
+                    itag = 234
+                } else if uriStr.contains("/itag/235/") || line.contains("GROUP-ID=\"235\"") {
+                    itag = 235
+                }
+                audioPlaylists.append((itag: itag, url: url))
+            }
+
+            let sorted = audioPlaylists.sorted { $0.itag > $1.itag }
+            let chosen = (quality == .normal) ? (sorted.last ?? sorted.first) : sorted.first
+
+            if let pick = chosen {
+                let label = pick.itag >= 234 ? "HIGH · AAC HLS" : "AAC · HLS"
+                completion(ResolvedStream(
+                    url: pick.url,
+                    headers: mediaHeaders,
+                    qualityLabel: label,
+                    sourceName: "YouTube Music",
+                    isLossless: false,
+                    fileExtension: "m3u8"
+                ))
+            } else {
+                completion(ResolvedStream(
+                    url: masterURL,
+                    headers: mediaHeaders,
+                    qualityLabel: "AAC · HLS",
+                    sourceName: "YouTube Music",
+                    isLossless: false,
+                    fileExtension: "m3u8"
+                ))
+            }
+        }.resume()
+    }
+
+    private func extractDirectAudioStream(from streamingData: [String: Any], quality: AudioQualityPreference, profile: PlayerClientProfile) -> ResolvedStream? {
+        var mediaHeaders: [String: String] = ["User-Agent": profile.userAgent]
+        if let origin = profile.origin {
+            mediaHeaders["Origin"] = origin
+            mediaHeaders["Referer"] = "\(origin)/"
+        }
+
         if let adaptiveFormats = streamingData["adaptiveFormats"] as? [[String: Any]] {
             let m4aStreams = adaptiveFormats.filter { fmt in
                 guard let mime = fmt["mimeType"] as? String,
@@ -393,14 +484,7 @@ final class InnerTubeClient {
                 return ba > bb
             }
 
-            let chosen: [String: Any]?
-            switch quality {
-            case .max, .high:
-                chosen = sorted.first
-            case .normal:
-                chosen = sorted.last ?? sorted.first
-            }
-
+            let chosen = (quality == .normal) ? (sorted.last ?? sorted.first) : sorted.first
             if let fmt = chosen, let urlStr = fmt["url"] as? String, let url = URL(string: urlStr) {
                 let bitrate = (fmt["bitrate"] as? Int) ?? 128000
                 let kbps = max(48, bitrate / 1000)
@@ -416,19 +500,6 @@ final class InnerTubeClient {
             }
         }
 
-        // 2. HLS manifest (natively played by AVPlayer on iOS 12+, bypasses single-range throttles)
-        if let hls = streamingData["hlsManifestUrl"] as? String, let url = URL(string: hls) {
-            return ResolvedStream(
-                url: url,
-                headers: mediaHeaders,
-                qualityLabel: "HLS · Alta calidad",
-                sourceName: "YouTube Music",
-                isLossless: false,
-                fileExtension: "m3u8"
-            )
-        }
-
-        // 3. Muxed MP4 fallback
         if let formats = streamingData["formats"] as? [[String: Any]] {
             for fmt in formats {
                 if let urlStr = fmt["url"] as? String, let url = URL(string: urlStr) {

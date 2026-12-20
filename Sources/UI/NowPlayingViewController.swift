@@ -17,9 +17,8 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     private var activeLyricIndex: Int = -1
     private var imageTask: URLSessionDataTask?
 
-    // Ambient Apple Music blurred background
-    private let backdropImageView = UIImageView()
-    private let backdropBlur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+    // Ambient BitChord / Apple Music radial mesh backdrop (4 luminous color blobs sampled from artwork)
+    private let meshBackdrop = ArtworkMeshBackdropView()
     private let vignetteLayer = CAGradientLayer()
 
     // Top grabber & compact header (visible in Lyrics / Queue modes)
@@ -99,23 +98,17 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     }
 
     private func setupUI() {
-        // 1. Dynamic ambient backdrop
-        backdropImageView.translatesAutoresizingMaskIntoConstraints = false
-        backdropImageView.contentMode = .scaleAspectFill
-        backdropImageView.clipsToBounds = true
-        backdropImageView.transform = CGAffineTransform(scaleX: 1.45, y: 1.45)
-
-        backdropBlur.translatesAutoresizingMaskIntoConstraints = false
+        // 1. Dynamic BitChord 4-blob radial mesh backdrop
+        meshBackdrop.translatesAutoresizingMaskIntoConstraints = false
 
         vignetteLayer.colors = [
-            UIColor(white: 0.0, alpha: 0.25).cgColor,
-            UIColor(white: 0.0, alpha: 0.45).cgColor,
-            UIColor(white: 0.0, alpha: 0.72).cgColor
+            UIColor(white: 0.0, alpha: 0.14).cgColor,
+            UIColor(white: 0.0, alpha: 0.28).cgColor,
+            UIColor(white: 0.0, alpha: 0.56).cgColor
         ]
         vignetteLayer.locations = [0.0, 0.55, 1.0]
 
-        view.addSubview(backdropImageView)
-        view.addSubview(backdropBlur)
+        view.addSubview(meshBackdrop)
         view.layer.addSublayer(vignetteLayer)
 
         // 2. Top Apple Music grabber pill
@@ -338,15 +331,10 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
 
         let safe = view.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
-            backdropImageView.topAnchor.constraint(equalTo: view.topAnchor),
-            backdropImageView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            backdropImageView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            backdropImageView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-
-            backdropBlur.topAnchor.constraint(equalTo: view.topAnchor),
-            backdropBlur.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            backdropBlur.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            backdropBlur.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            meshBackdrop.topAnchor.constraint(equalTo: view.topAnchor),
+            meshBackdrop.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            meshBackdrop.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            meshBackdrop.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
             grabberPill.topAnchor.constraint(equalTo: safe.topAnchor, constant: 8),
             grabberPill.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
@@ -548,9 +536,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 guard let self = self, let img = img else { return }
                 self.artworkImageView.image = img
                 self.compactArtwork.image = img
-                UIView.transition(with: self.backdropImageView, duration: 0.5, options: .transitionCrossDissolve, animations: {
-                    self.backdropImageView.image = img
-                })
+                self.meshBackdrop.update(from: img)
             }
             LyricsService.shared.fetchLyrics(for: track) { [weak self] res in
                 self?.lyricsResult = res
@@ -716,6 +702,117 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             AudioPlayerManager.shared.jumpToQueueIndex(indexPath.row)
         } else if mode == .lyrics, let time = lyricsResult?.lines[indexPath.row].time {
             AudioPlayerManager.shared.seek(to: time)
+        }
+    }
+}
+
+/// BitChord-style 4-blob radial color wash sampled from the album artwork (works natively on iOS 12+).
+private final class ArtworkMeshBackdropView: UIView {
+    private let bgImageView = UIImageView()
+    private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
+    private let blobImageView = UIImageView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = UIColor(red: 0.08, green: 0.06, blue: 0.10, alpha: 1.0)
+
+        bgImageView.translatesAutoresizingMaskIntoConstraints = false
+        bgImageView.contentMode = .scaleAspectFill
+        bgImageView.clipsToBounds = true
+        bgImageView.alpha = 0.65
+
+        blurView.translatesAutoresizingMaskIntoConstraints = false
+
+        blobImageView.translatesAutoresizingMaskIntoConstraints = false
+        blobImageView.contentMode = .scaleAspectFill
+        blobImageView.clipsToBounds = true
+        blobImageView.alpha = 0.85
+
+        addSubview(bgImageView)
+        addSubview(blurView)
+        addSubview(blobImageView)
+
+        NSLayoutConstraint.activate([
+            bgImageView.topAnchor.constraint(equalTo: topAnchor),
+            bgImageView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            bgImageView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            bgImageView.trailingAnchor.constraint(equalTo: trailingAnchor),
+
+            blurView.topAnchor.constraint(equalTo: topAnchor),
+            blurView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            blurView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            blurView.trailingAnchor.constraint(equalTo: trailingAnchor),
+
+            blobImageView.topAnchor.constraint(equalTo: topAnchor),
+            blobImageView.bottomAnchor.constraint(equalTo: bottomAnchor),
+            blobImageView.leadingAnchor.constraint(equalTo: leadingAnchor),
+            blobImageView.trailingAnchor.constraint(equalTo: trailingAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func update(from artwork: UIImage) {
+        let colors = sampleQuadrantColors(from: artwork)
+        let meshImage = renderBlobs(colors: colors, size: CGSize(width: 240, height: 420))
+        UIView.transition(with: self, duration: 0.55, options: .transitionCrossDissolve, animations: {
+            self.bgImageView.image = artwork
+            self.blobImageView.image = meshImage
+        })
+    }
+
+    private func sampleQuadrantColors(from image: UIImage) -> [UIColor] {
+        guard let cg = image.cgImage else {
+            return [Theme.accent, .purple, .blue, .darkGray]
+        }
+        let w = 2, h = 2
+        var pixels = [UInt8](repeating: 0, count: w * h * 4)
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        guard let ctx = CGContext(
+            data: &pixels,
+            width: w,
+            height: h,
+            bitsPerComponent: 8,
+            bytesPerRow: w * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return [Theme.accent, .purple, .blue, .darkGray]
+        }
+        ctx.interpolationQuality = .medium
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+
+        var out: [UIColor] = []
+        for i in 0..<4 {
+            let r = CGFloat(pixels[i * 4]) / 255.0
+            let g = CGFloat(pixels[i * 4 + 1]) / 255.0
+            let b = CGFloat(pixels[i * 4 + 2]) / 255.0
+            var hue: CGFloat = 0, sat: CGFloat = 0, bri: CGFloat = 0, alpha: CGFloat = 0
+            UIColor(red: r, green: g, blue: b, alpha: 1.0).getHue(&hue, saturation: &sat, brightness: &bri, alpha: &alpha)
+            let boosted = UIColor(hue: hue, saturation: min(1.0, max(0.35, sat * 1.25)), brightness: min(0.75, max(0.28, bri * 0.95)), alpha: 1.0)
+            out.append(boosted)
+        }
+        return out
+    }
+
+    private func renderBlobs(colors: [UIColor], size: CGSize) -> UIImage {
+        let renderer = UIGraphicsImageRenderer(size: size)
+        return renderer.image { ctx in
+            let cg = ctx.cgContext
+            let anchors: [CGPoint] = [
+                CGPoint(x: size.width * 0.20, y: size.height * 0.22),
+                CGPoint(x: size.width * 0.82, y: size.height * 0.26),
+                CGPoint(x: size.width * 0.78, y: size.height * 0.76),
+                CGPoint(x: size.width * 0.22, y: size.height * 0.74)
+            ]
+            let radius = max(size.width, size.height) * 0.68
+            for i in 0..<min(4, colors.count) {
+                let c = colors[i]
+                let gradColors = [c.withAlphaComponent(0.85).cgColor, c.withAlphaComponent(0.0).cgColor] as CFArray
+                if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: gradColors, locations: [0.0, 1.0]) {
+                    cg.drawRadialGradient(gradient, startCenter: anchors[i], startRadius: 0, endCenter: anchors[i], endRadius: radius, options: [])
+                }
+            }
         }
     }
 }

@@ -149,7 +149,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         cell.detailTextLabel?.textColor = Theme.textSecondary
         if indexPath.row == 0 {
             cell.textLabel?.text = "BitChord Legacy"
-            cell.detailTextLabel?.text = "v1.1.0 (iOS 12+)"
+            cell.detailTextLabel?.text = "v1.2.0 (iOS 12+)"
         } else {
             cell.textLabel?.text = "Sistema actual"
             cell.detailTextLabel?.text = "iOS \(UIDevice.current.systemVersion)"
