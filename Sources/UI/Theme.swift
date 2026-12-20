@@ -130,6 +130,46 @@ enum IconFactory {
             }
         }
 
+        // On iOS 12, load the bundled real Apple SF Symbol @3x template asset (rendered from Apple's SF Symbols!)
+        let bundledName: String
+        switch name {
+        case .home: bundledName = "sf_home"
+        case .search: bundledName = "sf_search"
+        case .library: bundledName = "sf_library"
+        case .settings: bundledName = "sf_settings"
+        case .play: bundledName = "sf_play"
+        case .pause: bundledName = "sf_pause"
+        case .next: bundledName = "sf_next"
+        case .previous: bundledName = "sf_previous"
+        case .shuffle: bundledName = "sf_shuffle"
+        case .repeatMode: bundledName = "sf_repeatMode"
+        case .heart: bundledName = "sf_heart"
+        case .heartFilled: bundledName = "sf_heartFilled"
+        case .queue: bundledName = "sf_queue"
+        case .lyrics: bundledName = "sf_lyrics"
+        case .more: bundledName = "sf_more"
+        case .download: bundledName = "sf_download"
+        case .checkmark: bundledName = "sf_checkmark"
+        case .chevronDown: bundledName = "sf_chevronDown"
+        case .chevronRight: bundledName = "sf_chevronRight"
+        case .plus: bundledName = "sf_plus"
+        case .musicNote: bundledName = "sf_musicNote"
+        case .trash: bundledName = "sf_trash"
+        case .airplay: bundledName = "sf_airplay"
+        }
+        if let bundled = UIImage(named: bundledName) {
+            let maxDim = max(bundled.size.width, bundled.size.height)
+            if maxDim > 0 && abs(maxDim - size) > 2 {
+                let scale = size / maxDim
+                let targetSize = CGSize(width: bundled.size.width * scale, height: bundled.size.height * scale)
+                let resized = UIGraphicsImageRenderer(size: targetSize).image { _ in
+                    bundled.draw(in: CGRect(origin: .zero, size: targetSize))
+                }
+                return resized.withRenderingMode(.alwaysTemplate)
+            }
+            return bundled.withRenderingMode(.alwaysTemplate)
+        }
+
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size))
         let img = renderer.image { ctx in
             let cg = ctx.cgContext
