@@ -12,7 +12,11 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
         let win = UIWindow(frame: UIScreen.main.bounds)
         win.backgroundColor = Theme.background
-        win.rootViewController = MainTabBarController()
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            win.rootViewController = IPadRootViewController()
+        } else {
+            win.rootViewController = MainTabBarController()
+        }
         win.makeKeyAndVisible()
         self.window = win
         return true

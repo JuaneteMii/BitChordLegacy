@@ -528,11 +528,13 @@ final class InnerTubeClient {
 
     private func parseHomeShelves(from json: [String: Any]) -> [HomeShelf] {
         var shelves: [HomeShelf] = []
+        var seenTitles = Set<String>()
+
         var carousels: [[String: Any]] = []
         collectDictionaries(in: json, matchingKey: "musicCarouselShelfRenderer", into: &carousels)
 
         for carousel in carousels {
-            let title = extractText(from: carousel["header"]) ?? "Recommended"
+            let title = extractText(from: carousel["header"]) ?? L10n.t("Recommended", "Recomendado")
             guard let contents = carousel["contents"] as? [[String: Any]] else { continue }
             var tracks: [Track] = []
             var collections: [MusicCollection] = []
@@ -551,7 +553,28 @@ final class InnerTubeClient {
             }
 
             if !tracks.isEmpty || !collections.isEmpty {
+                seenTitles.insert(title)
                 shelves.append(HomeShelf(title: title, tracks: tracks, collections: collections))
+            }
+        }
+
+        // Also parse musicShelfRenderer (used by signed-in Quick Picks / Listen Again / History shelves)
+        var listShelves: [[String: Any]] = []
+        collectDictionaries(in: json, matchingKey: "musicShelfRenderer", into: &listShelves)
+        for shelf in listShelves {
+            let title = extractText(from: shelf["title"]) ?? L10n.t("Quick Picks", "Selección rápida")
+            guard !seenTitles.contains(title),
+                  let contents = shelf["contents"] as? [[String: Any]] else { continue }
+            var tracks: [Track] = []
+            for item in contents {
+                if let listItem = item["musicResponsiveListItemRenderer"] as? [String: Any],
+                   let track = parseTrackFromResponsiveItem(listItem) {
+                    tracks.append(track)
+                }
+            }
+            if !tracks.isEmpty {
+                seenTitles.insert(title)
+                shelves.append(HomeShelf(title: title, tracks: tracks, collections: []))
             }
         }
         return shelves

@@ -72,14 +72,24 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         return .lightContent
     }
 
+    private var isPad: Bool {
+        return UIDevice.current.userInterfaceIdiom == .pad
+    }
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Theme.background
+        if isPad {
+            mode = .lyrics
+        }
         setupUI()
         setupSwipeToDismiss()
         observePlayer()
         refreshPlayerState()
         refreshTime()
+        if isPad {
+            updateOverlayVisibility()
+        }
     }
 
     override func viewDidLayoutSubviews() {
@@ -282,10 +292,16 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         nextButton.tintColor = .white
         nextButton.addTarget(self, action: #selector(handleNext), for: .touchUpInside)
 
-        let transportStack = UIStackView(arrangedSubviews: [prevButton, playPauseButton, nextButton])
+        let transportStack: UIStackView
+        if isPad {
+            transportStack = UIStackView(arrangedSubviews: [shufflePill, prevButton, playPauseButton, nextButton, repeatPill])
+            transportStack.distribution = .equalSpacing
+        } else {
+            transportStack = UIStackView(arrangedSubviews: [prevButton, playPauseButton, nextButton])
+            transportStack.distribution = .equalCentering
+        }
         transportStack.translatesAutoresizingMaskIntoConstraints = false
         transportStack.axis = .horizontal
-        transportStack.distribution = .equalCentering
         transportStack.alignment = .center
 
         // 10. Volume + Bottom Apple Music Bar (Lyrics · AirPlay · Queue)
@@ -318,10 +334,11 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         queueToggleButton.layer.cornerRadius = 8
         queueToggleButton.addTarget(self, action: #selector(handleToggleQueue), for: .touchUpInside)
 
-        let bottomBar = UIStackView(arrangedSubviews: [lyricsToggleButton, routePickerContainer, queueToggleButton])
+        let bottomBar = UIStackView(arrangedSubviews: isPad ? [lyricsToggleButton, queueToggleButton] : [lyricsToggleButton, routePickerContainer, queueToggleButton])
         bottomBar.translatesAutoresizingMaskIntoConstraints = false
         bottomBar.axis = .horizontal
-        bottomBar.distribution = .equalSpacing
+        bottomBar.distribution = isPad ? .fillEqually : .equalSpacing
+        bottomBar.spacing = isPad ? 14 : 0
         bottomBar.alignment = .center
 
         for v in [grabberPill, compactHeader, artworkContainer, queueHeaderBar, overlayTableView, emptyOverlayLabel,
@@ -329,90 +346,27 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                   transportStack, loadingSpinner, volumeView, bottomBar] as [UIView] {
             view.addSubview(v)
         }
+        if isPad {
+            view.addSubview(routePickerContainer)
+        }
 
         let safe = view.safeAreaLayoutGuide
+        // Common constraints
         NSLayoutConstraint.activate([
             meshBackdrop.topAnchor.constraint(equalTo: view.topAnchor),
             meshBackdrop.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             meshBackdrop.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             meshBackdrop.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
-            grabberPill.topAnchor.constraint(equalTo: safe.topAnchor, constant: 8),
+            grabberPill.topAnchor.constraint(equalTo: safe.topAnchor, constant: 10),
             grabberPill.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
             grabberPill.widthAnchor.constraint(equalToConstant: 38),
             grabberPill.heightAnchor.constraint(equalToConstant: 5),
-
-            // Compact header
-            compactHeader.topAnchor.constraint(equalTo: grabberPill.bottomAnchor, constant: 12),
-            compactHeader.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 24),
-            compactHeader.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -24),
-            compactHeader.heightAnchor.constraint(equalToConstant: 52),
-
-            compactArtwork.leadingAnchor.constraint(equalTo: compactHeader.leadingAnchor),
-            compactArtwork.centerYAnchor.constraint(equalTo: compactHeader.centerYAnchor),
-            compactArtwork.widthAnchor.constraint(equalToConstant: 48),
-            compactArtwork.heightAnchor.constraint(equalToConstant: 48),
-
-            compactMoreButton.trailingAnchor.constraint(equalTo: compactHeader.trailingAnchor),
-            compactMoreButton.centerYAnchor.constraint(equalTo: compactHeader.centerYAnchor),
-            compactMoreButton.widthAnchor.constraint(equalToConstant: 30),
-            compactMoreButton.heightAnchor.constraint(equalToConstant: 30),
-
-            compactTitle.leadingAnchor.constraint(equalTo: compactArtwork.trailingAnchor, constant: 12),
-            compactTitle.trailingAnchor.constraint(equalTo: compactMoreButton.leadingAnchor, constant: -10),
-            compactTitle.topAnchor.constraint(equalTo: compactHeader.topAnchor, constant: 6),
-
-            compactArtist.leadingAnchor.constraint(equalTo: compactTitle.leadingAnchor),
-            compactArtist.trailingAnchor.constraint(equalTo: compactTitle.trailingAnchor),
-            compactArtist.topAnchor.constraint(equalTo: compactTitle.bottomAnchor, constant: 2),
-
-            // Main artwork
-            artworkContainer.topAnchor.constraint(equalTo: grabberPill.bottomAnchor, constant: 26),
-            artworkContainer.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            artworkContainer.widthAnchor.constraint(lessThanOrEqualTo: safe.widthAnchor, constant: -52),
-            artworkContainer.heightAnchor.constraint(equalTo: artworkContainer.widthAnchor),
-            artworkContainer.heightAnchor.constraint(lessThanOrEqualTo: safe.heightAnchor, multiplier: 0.43),
 
             artworkImageView.topAnchor.constraint(equalTo: artworkContainer.topAnchor),
             artworkImageView.bottomAnchor.constraint(equalTo: artworkContainer.bottomAnchor),
             artworkImageView.leadingAnchor.constraint(equalTo: artworkContainer.leadingAnchor),
             artworkImageView.trailingAnchor.constraint(equalTo: artworkContainer.trailingAnchor),
-
-            // Queue header
-            queueHeaderBar.topAnchor.constraint(equalTo: compactHeader.bottomAnchor, constant: 12),
-            queueHeaderBar.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 24),
-            queueHeaderBar.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -24),
-            queueHeaderBar.heightAnchor.constraint(equalToConstant: 36),
-
-            queueTitleLabel.leadingAnchor.constraint(equalTo: queueHeaderBar.leadingAnchor),
-            queueTitleLabel.centerYAnchor.constraint(equalTo: queueHeaderBar.centerYAnchor),
-
-            repeatPill.trailingAnchor.constraint(equalTo: queueHeaderBar.trailingAnchor),
-            repeatPill.centerYAnchor.constraint(equalTo: queueHeaderBar.centerYAnchor),
-            repeatPill.widthAnchor.constraint(equalToConstant: 44),
-            repeatPill.heightAnchor.constraint(equalToConstant: 32),
-
-            shufflePill.trailingAnchor.constraint(equalTo: repeatPill.leadingAnchor, constant: -8),
-            shufflePill.centerYAnchor.constraint(equalTo: queueHeaderBar.centerYAnchor),
-            shufflePill.widthAnchor.constraint(equalToConstant: 44),
-            shufflePill.heightAnchor.constraint(equalToConstant: 32),
-
-            // Overlay Table
-            overlayTableView.topAnchor.constraint(equalTo: queueHeaderBar.bottomAnchor, constant: 8),
-            overlayTableView.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 16),
-            overlayTableView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -16),
-            overlayTableView.bottomAnchor.constraint(equalTo: progressSlider.topAnchor, constant: -14),
-
-            emptyOverlayLabel.centerXAnchor.constraint(equalTo: overlayTableView.centerXAnchor),
-            emptyOverlayLabel.centerYAnchor.constraint(equalTo: overlayTableView.centerYAnchor),
-            emptyOverlayLabel.leadingAnchor.constraint(equalTo: overlayTableView.leadingAnchor, constant: 24),
-            emptyOverlayLabel.trailingAnchor.constraint(equalTo: overlayTableView.trailingAnchor, constant: -24),
-
-            // Track Info Row
-            trackInfoStack.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 26),
-            trackInfoStack.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -26),
-            trackInfoStack.bottomAnchor.constraint(equalTo: progressSlider.topAnchor, constant: -18),
-            trackInfoStack.heightAnchor.constraint(equalToConstant: 52),
 
             moreCircleButton.trailingAnchor.constraint(equalTo: trackInfoStack.trailingAnchor),
             moreCircleButton.centerYAnchor.constraint(equalTo: trackInfoStack.centerYAnchor),
@@ -432,42 +386,13 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             artistLabel.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
             artistLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 2),
 
-            // Scrubber + Quality Pill
-            progressSlider.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 26),
-            progressSlider.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -26),
-            progressSlider.bottomAnchor.constraint(equalTo: elapsedLabel.topAnchor, constant: -6),
-            progressSlider.heightAnchor.constraint(equalToConstant: 24),
-
-            elapsedLabel.leadingAnchor.constraint(equalTo: progressSlider.leadingAnchor),
-            elapsedLabel.bottomAnchor.constraint(equalTo: transportStack.topAnchor, constant: -22),
-
-            qualityPillButton.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            qualityPillButton.centerYAnchor.constraint(equalTo: elapsedLabel.centerYAnchor),
-            qualityPillButton.heightAnchor.constraint(equalToConstant: 20),
-
-            remainingLabel.trailingAnchor.constraint(equalTo: progressSlider.trailingAnchor),
-            remainingLabel.centerYAnchor.constraint(equalTo: elapsedLabel.centerYAnchor),
-
-            // Transport controls
-            transportStack.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 54),
-            transportStack.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -54),
-            transportStack.bottomAnchor.constraint(equalTo: volumeView.topAnchor, constant: -22),
-            transportStack.heightAnchor.constraint(equalToConstant: 56),
-
             loadingSpinner.centerXAnchor.constraint(equalTo: playPauseButton.centerXAnchor),
             loadingSpinner.centerYAnchor.constraint(equalTo: playPauseButton.centerYAnchor),
 
-            // Volume
-            volumeView.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 26),
-            volumeView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -26),
-            volumeView.bottomAnchor.constraint(equalTo: bottomBar.topAnchor, constant: -14),
-            volumeView.heightAnchor.constraint(equalToConstant: 28),
-
-            // Bottom Apple Music Bar
-            bottomBar.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 52),
-            bottomBar.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -52),
-            bottomBar.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -14),
-            bottomBar.heightAnchor.constraint(equalToConstant: 40),
+            emptyOverlayLabel.centerXAnchor.constraint(equalTo: overlayTableView.centerXAnchor),
+            emptyOverlayLabel.centerYAnchor.constraint(equalTo: overlayTableView.centerYAnchor),
+            emptyOverlayLabel.leadingAnchor.constraint(equalTo: overlayTableView.leadingAnchor, constant: 24),
+            emptyOverlayLabel.trailingAnchor.constraint(equalTo: overlayTableView.trailingAnchor, constant: -24),
 
             lyricsToggleButton.widthAnchor.constraint(equalToConstant: 40),
             lyricsToggleButton.heightAnchor.constraint(equalToConstant: 36),
@@ -476,6 +401,163 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             queueToggleButton.widthAnchor.constraint(equalToConstant: 40),
             queueToggleButton.heightAnchor.constraint(equalToConstant: 36)
         ])
+
+        if isPad {
+            // iPad Two-Column Apple Music Layout: Artwork & Controls on Left, Lyrics / Queue on Right
+            let leftGuide = UILayoutGuide()
+            view.addLayoutGuide(leftGuide)
+            NSLayoutConstraint.activate([
+                leftGuide.topAnchor.constraint(equalTo: grabberPill.bottomAnchor, constant: 24),
+                leftGuide.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -24),
+                leftGuide.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 44),
+                leftGuide.widthAnchor.constraint(equalTo: safe.widthAnchor, multiplier: 0.39),
+
+                artworkContainer.topAnchor.constraint(equalTo: leftGuide.topAnchor, constant: 8),
+                artworkContainer.leadingAnchor.constraint(equalTo: leftGuide.leadingAnchor),
+                artworkContainer.trailingAnchor.constraint(equalTo: leftGuide.trailingAnchor),
+                artworkContainer.heightAnchor.constraint(equalTo: artworkContainer.widthAnchor),
+                artworkContainer.heightAnchor.constraint(lessThanOrEqualTo: leftGuide.heightAnchor, multiplier: 0.56),
+
+                trackInfoStack.topAnchor.constraint(equalTo: artworkContainer.bottomAnchor, constant: 22),
+                trackInfoStack.leadingAnchor.constraint(equalTo: leftGuide.leadingAnchor),
+                trackInfoStack.trailingAnchor.constraint(equalTo: leftGuide.trailingAnchor),
+                trackInfoStack.heightAnchor.constraint(equalToConstant: 52),
+
+                progressSlider.topAnchor.constraint(equalTo: trackInfoStack.bottomAnchor, constant: 14),
+                progressSlider.leadingAnchor.constraint(equalTo: leftGuide.leadingAnchor),
+                progressSlider.trailingAnchor.constraint(equalTo: leftGuide.trailingAnchor),
+                progressSlider.heightAnchor.constraint(equalToConstant: 24),
+
+                elapsedLabel.topAnchor.constraint(equalTo: progressSlider.bottomAnchor, constant: 4),
+                elapsedLabel.leadingAnchor.constraint(equalTo: leftGuide.leadingAnchor),
+
+                qualityPillButton.centerXAnchor.constraint(equalTo: leftGuide.centerXAnchor),
+                qualityPillButton.centerYAnchor.constraint(equalTo: elapsedLabel.centerYAnchor),
+                qualityPillButton.heightAnchor.constraint(equalToConstant: 20),
+
+                remainingLabel.trailingAnchor.constraint(equalTo: leftGuide.trailingAnchor),
+                remainingLabel.centerYAnchor.constraint(equalTo: elapsedLabel.centerYAnchor),
+
+                transportStack.topAnchor.constraint(equalTo: elapsedLabel.bottomAnchor, constant: 20),
+                transportStack.leadingAnchor.constraint(equalTo: leftGuide.leadingAnchor),
+                transportStack.trailingAnchor.constraint(equalTo: leftGuide.trailingAnchor),
+                transportStack.heightAnchor.constraint(equalToConstant: 54),
+
+                shufflePill.widthAnchor.constraint(equalToConstant: 36),
+                shufflePill.heightAnchor.constraint(equalToConstant: 32),
+                repeatPill.widthAnchor.constraint(equalToConstant: 36),
+                repeatPill.heightAnchor.constraint(equalToConstant: 32),
+
+                volumeView.topAnchor.constraint(equalTo: transportStack.bottomAnchor, constant: 20),
+                volumeView.leadingAnchor.constraint(equalTo: leftGuide.leadingAnchor),
+                volumeView.trailingAnchor.constraint(equalTo: leftGuide.trailingAnchor),
+                volumeView.heightAnchor.constraint(equalToConstant: 28),
+
+                routePickerContainer.leadingAnchor.constraint(equalTo: leftGuide.leadingAnchor),
+                routePickerContainer.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -20),
+
+                // Right Column: Full-height Lyrics / Queue
+                overlayTableView.topAnchor.constraint(equalTo: grabberPill.bottomAnchor, constant: 24),
+                overlayTableView.leadingAnchor.constraint(equalTo: leftGuide.trailingAnchor, constant: 48),
+                overlayTableView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -44),
+                overlayTableView.bottomAnchor.constraint(equalTo: bottomBar.topAnchor, constant: -16),
+
+                bottomBar.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -44),
+                bottomBar.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -20),
+                bottomBar.widthAnchor.constraint(equalToConstant: 96),
+                bottomBar.heightAnchor.constraint(equalToConstant: 38)
+            ])
+        } else {
+            // iPhone Portrait Apple Music Layout
+            NSLayoutConstraint.activate([
+                compactHeader.topAnchor.constraint(equalTo: grabberPill.bottomAnchor, constant: 12),
+                compactHeader.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 24),
+                compactHeader.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -24),
+                compactHeader.heightAnchor.constraint(equalToConstant: 52),
+
+                compactArtwork.leadingAnchor.constraint(equalTo: compactHeader.leadingAnchor),
+                compactArtwork.centerYAnchor.constraint(equalTo: compactHeader.centerYAnchor),
+                compactArtwork.widthAnchor.constraint(equalToConstant: 48),
+                compactArtwork.heightAnchor.constraint(equalToConstant: 48),
+
+                compactMoreButton.trailingAnchor.constraint(equalTo: compactHeader.trailingAnchor),
+                compactMoreButton.centerYAnchor.constraint(equalTo: compactHeader.centerYAnchor),
+                compactMoreButton.widthAnchor.constraint(equalToConstant: 30),
+                compactMoreButton.heightAnchor.constraint(equalToConstant: 30),
+
+                compactTitle.leadingAnchor.constraint(equalTo: compactArtwork.trailingAnchor, constant: 12),
+                compactTitle.trailingAnchor.constraint(equalTo: compactMoreButton.leadingAnchor, constant: -10),
+                compactTitle.topAnchor.constraint(equalTo: compactHeader.topAnchor, constant: 6),
+
+                compactArtist.leadingAnchor.constraint(equalTo: compactTitle.leadingAnchor),
+                compactArtist.trailingAnchor.constraint(equalTo: compactTitle.trailingAnchor),
+                compactArtist.topAnchor.constraint(equalTo: compactTitle.bottomAnchor, constant: 2),
+
+                artworkContainer.topAnchor.constraint(equalTo: grabberPill.bottomAnchor, constant: 26),
+                artworkContainer.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+                artworkContainer.widthAnchor.constraint(lessThanOrEqualTo: safe.widthAnchor, constant: -52),
+                artworkContainer.heightAnchor.constraint(equalTo: artworkContainer.widthAnchor),
+                artworkContainer.heightAnchor.constraint(lessThanOrEqualTo: safe.heightAnchor, multiplier: 0.43),
+
+                queueHeaderBar.topAnchor.constraint(equalTo: compactHeader.bottomAnchor, constant: 12),
+                queueHeaderBar.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 24),
+                queueHeaderBar.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -24),
+                queueHeaderBar.heightAnchor.constraint(equalToConstant: 36),
+
+                queueTitleLabel.leadingAnchor.constraint(equalTo: queueHeaderBar.leadingAnchor),
+                queueTitleLabel.centerYAnchor.constraint(equalTo: queueHeaderBar.centerYAnchor),
+
+                repeatPill.trailingAnchor.constraint(equalTo: queueHeaderBar.trailingAnchor),
+                repeatPill.centerYAnchor.constraint(equalTo: queueHeaderBar.centerYAnchor),
+                repeatPill.widthAnchor.constraint(equalToConstant: 44),
+                repeatPill.heightAnchor.constraint(equalToConstant: 32),
+
+                shufflePill.trailingAnchor.constraint(equalTo: repeatPill.leadingAnchor, constant: -8),
+                shufflePill.centerYAnchor.constraint(equalTo: queueHeaderBar.centerYAnchor),
+                shufflePill.widthAnchor.constraint(equalToConstant: 44),
+                shufflePill.heightAnchor.constraint(equalToConstant: 32),
+
+                overlayTableView.topAnchor.constraint(equalTo: queueHeaderBar.bottomAnchor, constant: 8),
+                overlayTableView.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 16),
+                overlayTableView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -16),
+                overlayTableView.bottomAnchor.constraint(equalTo: progressSlider.topAnchor, constant: -14),
+
+                trackInfoStack.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 26),
+                trackInfoStack.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -26),
+                trackInfoStack.bottomAnchor.constraint(equalTo: progressSlider.topAnchor, constant: -18),
+                trackInfoStack.heightAnchor.constraint(equalToConstant: 52),
+
+                progressSlider.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 26),
+                progressSlider.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -26),
+                progressSlider.bottomAnchor.constraint(equalTo: elapsedLabel.topAnchor, constant: -6),
+                progressSlider.heightAnchor.constraint(equalToConstant: 24),
+
+                elapsedLabel.leadingAnchor.constraint(equalTo: progressSlider.leadingAnchor),
+                elapsedLabel.bottomAnchor.constraint(equalTo: transportStack.topAnchor, constant: -22),
+
+                qualityPillButton.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+                qualityPillButton.centerYAnchor.constraint(equalTo: elapsedLabel.centerYAnchor),
+                qualityPillButton.heightAnchor.constraint(equalToConstant: 20),
+
+                remainingLabel.trailingAnchor.constraint(equalTo: progressSlider.trailingAnchor),
+                remainingLabel.centerYAnchor.constraint(equalTo: elapsedLabel.centerYAnchor),
+
+                transportStack.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 54),
+                transportStack.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -54),
+                transportStack.bottomAnchor.constraint(equalTo: volumeView.topAnchor, constant: -22),
+                transportStack.heightAnchor.constraint(equalToConstant: 56),
+
+                volumeView.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 26),
+                volumeView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -26),
+                volumeView.bottomAnchor.constraint(equalTo: bottomBar.topAnchor, constant: -14),
+                volumeView.heightAnchor.constraint(equalToConstant: 28),
+
+                bottomBar.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 52),
+                bottomBar.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -52),
+                bottomBar.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -14),
+                bottomBar.heightAnchor.constraint(equalToConstant: 40)
+            ])
+        }
     }
 
     private func observePlayer() {
@@ -600,6 +682,33 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     }
 
     private func updateOverlayVisibility() {
+        if isPad {
+            // On iPad, artwork & controls ALWAYS stay visible on the left; right pane toggles between Lyrics & Queue
+            if mode == .artwork { mode = .lyrics }
+            artworkContainer.isHidden = false
+            trackInfoStack.isHidden = false
+            compactHeader.isHidden = true
+            queueHeaderBar.isHidden = true
+            overlayTableView.isHidden = false
+
+            UIView.animate(withDuration: 0.25) {
+                self.lyricsToggleButton.backgroundColor = (self.mode == .lyrics) ? UIColor.white : .clear
+                self.lyricsToggleButton.tintColor = (self.mode == .lyrics) ? .black : UIColor(white: 1.0, alpha: 0.72)
+                self.queueToggleButton.backgroundColor = (self.mode == .queue) ? UIColor.white : .clear
+                self.queueToggleButton.tintColor = (self.mode == .queue) ? .black : UIColor(white: 1.0, alpha: 0.72)
+            }
+            if mode == .lyrics {
+                let empty = (lyricsResult?.lines.isEmpty ?? true)
+                emptyOverlayLabel.isHidden = !empty
+                emptyOverlayLabel.text = L10n.t("No lyrics found for this song.", "No se encontraron letras para esta canción.")
+            } else {
+                emptyOverlayLabel.isHidden = !AudioPlayerManager.shared.queue.isEmpty
+                emptyOverlayLabel.text = L10n.t("Queue is empty.", "La cola está vacía.")
+            }
+            overlayTableView.reloadData()
+            return
+        }
+
         let showingOverlay = (mode != .artwork)
         let showQueueHeader = (mode == .queue)
 
@@ -792,7 +901,9 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 cell.textLabel?.text = line.text
                 cell.textLabel?.numberOfLines = 0
                 cell.textLabel?.textAlignment = .left
-                cell.textLabel?.font = UIFont.systemFont(ofSize: isCurrent ? 26 : 22, weight: .bold)
+                let baseSize: CGFloat = isPad ? 27 : 22
+                let activeSize: CGFloat = isPad ? 32 : 26
+                cell.textLabel?.font = UIFont.systemFont(ofSize: isCurrent ? activeSize : baseSize, weight: .bold)
                 cell.textLabel?.textColor = isCurrent ? .white : UIColor(white: 1.0, alpha: 0.36)
             }
             return cell
