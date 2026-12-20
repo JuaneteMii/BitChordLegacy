@@ -14,7 +14,7 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UITable
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Buscar"
+        title = "Search"
         view.backgroundColor = Theme.background
         navigationController?.navigationBar.prefersLargeTitles = true
         setupUI()
@@ -24,7 +24,7 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UITable
     private func setupUI() {
         searchBar.translatesAutoresizingMaskIntoConstraints = false
         searchBar.delegate = self
-        searchBar.placeholder = "Canciones, artistas, álbumes..."
+        searchBar.placeholder = "Songs, artists, albums..."
         searchBar.barStyle = .black
         searchBar.searchBarStyle = .minimal
         searchBar.tintColor = Theme.accent
@@ -53,7 +53,7 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UITable
         emptyLabel.textColor = Theme.textSecondary
         emptyLabel.textAlignment = .center
         emptyLabel.numberOfLines = 0
-        emptyLabel.text = "Busca música en YouTube Music y en tus servidores configurados."
+        emptyLabel.text = "Search music on YouTube Music and your configured servers."
 
         view.addSubview(searchBar)
         view.addSubview(filterControl)
@@ -136,7 +136,7 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UITable
             let nothing = self.externalTracks.isEmpty && self.tracks.isEmpty && self.collections.isEmpty
             self.emptyLabel.isHidden = !nothing
             if nothing {
-                self.emptyLabel.text = "Sin resultados para «\(query)»."
+                self.emptyLabel.text = "No results for \"\(query)\"."
             }
             self.tableView.reloadData()
         }
@@ -164,9 +164,9 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UITable
 
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         switch activeSections[section] {
-        case .external: return "Servidores Lossless / Addons"
-        case .tracks: return "Canciones (YouTube Music)"
-        case .collections: return "Álbumes, Artistas y Playlists"
+        case .external: return "Lossless Servers & Addons"
+        case .tracks: return "Songs (YouTube Music)"
+        case .collections: return "Albums, Artists & Playlists"
         }
     }
 

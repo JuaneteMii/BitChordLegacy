@@ -127,39 +127,39 @@ enum TrackMenuHelper {
     static func presentMenu(for track: Track, from viewController: UIViewController) {
         let sheet = UIAlertController(title: track.title, message: track.artist, preferredStyle: .actionSheet)
 
-        sheet.addAction(UIAlertAction(title: "Reproducir a continuación", style: .default) { _ in
+        sheet.addAction(UIAlertAction(title: "Play Next", style: .default) { _ in
             AudioPlayerManager.shared.playNext(track)
         })
 
-        sheet.addAction(UIAlertAction(title: "Añadir a la cola", style: .default) { _ in
+        sheet.addAction(UIAlertAction(title: "Add to Queue", style: .default) { _ in
             AudioPlayerManager.shared.addToQueue(track)
         })
 
         let isFav = LibraryStore.shared.isFavorite(track)
-        sheet.addAction(UIAlertAction(title: isFav ? "Quitar de Favoritos" : "Añadir a Favoritos", style: .default) { _ in
+        sheet.addAction(UIAlertAction(title: isFav ? "Remove from Favorites" : "Add to Favorites", style: .default) { _ in
             LibraryStore.shared.toggleFavorite(track)
         })
 
         let isDownloaded = LibraryStore.shared.localFileURL(for: track.id) != nil
         if isDownloaded {
-            sheet.addAction(UIAlertAction(title: "Eliminar descarga offline", style: .destructive) { _ in
+            sheet.addAction(UIAlertAction(title: "Remove Offline Download", style: .destructive) { _ in
                 LibraryStore.shared.removeDownload(trackId: track.id)
             })
         } else {
-            sheet.addAction(UIAlertAction(title: "Descargar para escuchar offline", style: .default) { _ in
+            sheet.addAction(UIAlertAction(title: "Download for Offline", style: .default) { _ in
                 DownloadManager.shared.download(track: track) { _, msg in
-                    let alert = UIAlertController(title: "Descarga", message: msg, preferredStyle: .alert)
+                    let alert = UIAlertController(title: "Download", message: msg, preferredStyle: .alert)
                     alert.addAction(UIAlertAction(title: "OK", style: .default))
                     viewController.present(alert, animated: true)
                 }
             })
         }
 
-        sheet.addAction(UIAlertAction(title: "Añadir a una playlist...", style: .default) { _ in
+        sheet.addAction(UIAlertAction(title: "Add to Playlist...", style: .default) { _ in
             presentPlaylistPicker(for: track, from: viewController)
         })
 
-        sheet.addAction(UIAlertAction(title: "Cancelar", style: .cancel))
+        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
 
         if let pop = sheet.popoverPresentationController {
             pop.sourceView = viewController.view
@@ -170,24 +170,24 @@ enum TrackMenuHelper {
 
     private static func presentPlaylistPicker(for track: Track, from viewController: UIViewController) {
         let playlists = LibraryStore.shared.playlists
-        let sheet = UIAlertController(title: "Añadir a Playlist", message: nil, preferredStyle: .actionSheet)
+        let sheet = UIAlertController(title: "Add to Playlist", message: nil, preferredStyle: .actionSheet)
         for pl in playlists {
             sheet.addAction(UIAlertAction(title: pl.name, style: .default) { _ in
                 LibraryStore.shared.addTrack(track, toPlaylistId: pl.id)
             })
         }
-        sheet.addAction(UIAlertAction(title: "+ Nueva playlist", style: .default) { _ in
-            let alert = UIAlertController(title: "Nueva Playlist", message: "Nombre de la lista", preferredStyle: .alert)
-            alert.addTextField { $0.placeholder = "Mi playlist" }
-            alert.addAction(UIAlertAction(title: "Cancelar", style: .cancel))
-            alert.addAction(UIAlertAction(title: "Crear", style: .default) { _ in
+        sheet.addAction(UIAlertAction(title: "+ New Playlist", style: .default) { _ in
+            let alert = UIAlertController(title: "New Playlist", message: "Playlist name", preferredStyle: .alert)
+            alert.addTextField { $0.placeholder = "My Playlist" }
+            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            alert.addAction(UIAlertAction(title: "Create", style: .default) { _ in
                 if let name = alert.textFields?.first?.text, !name.isEmpty {
                     LibraryStore.shared.createPlaylist(name: name, initialTrack: track)
                 }
             })
             viewController.present(alert, animated: true)
         })
-        sheet.addAction(UIAlertAction(title: "Cancelar", style: .cancel))
+        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         if let pop = sheet.popoverPresentationController {
             pop.sourceView = viewController.view
             pop.sourceRect = CGRect(x: viewController.view.bounds.midX, y: viewController.view.bounds.midY, width: 1, height: 1)

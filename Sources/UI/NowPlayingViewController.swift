@@ -170,7 +170,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         queueHeaderBar.isHidden = true
 
         queueTitleLabel.translatesAutoresizingMaskIntoConstraints = false
-        queueTitleLabel.text = "A continuación"
+        queueTitleLabel.text = "Playing Next"
         queueTitleLabel.font = UIFont.systemFont(ofSize: 16, weight: .bold)
         queueTitleLabel.textColor = .white
 
@@ -597,10 +597,10 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         if mode == .lyrics {
             let empty = (lyricsResult?.lines.isEmpty ?? true)
             emptyOverlayLabel.isHidden = !empty
-            emptyOverlayLabel.text = "No se encontraron letras para esta canción."
+            emptyOverlayLabel.text = "No lyrics found for this song."
         } else if mode == .queue {
             emptyOverlayLabel.isHidden = !AudioPlayerManager.shared.queue.isEmpty
-            emptyOverlayLabel.text = "La cola está vacía."
+            emptyOverlayLabel.text = "Queue is empty."
         } else {
             emptyOverlayLabel.isHidden = true
         }

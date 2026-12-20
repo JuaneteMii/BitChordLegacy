@@ -1,8 +1,9 @@
 import UIKit
 import WebKit
 
-/// Google / YouTube Music sign-in flow using WKWebView (compatible with iOS 12.0+),
-/// capturing cookies + ytcfg identity fields just like BitChord's YtMusicLoginView.
+/// Google / YouTube Music sign-in flow using BitChord's Desktop Safari User-Agent
+/// (so Google accepts WKWebView instead of showing "This browser or app may not be secure"),
+/// plus a manual "Paste Cookie" option for older iOS 12–14 WebKit versions.
 final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
     var onSignedIn: (() -> Void)?
 
@@ -14,23 +15,30 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Iniciar sesión en YouTube Music"
+        title = "Sign In"
         view.backgroundColor = Theme.background
 
         navigationItem.leftBarButtonItem = UIBarButtonItem(
-            title: "Cerrar",
+            title: "Close",
             style: .plain,
             target: self,
             action: #selector(handleClose)
         )
+
+        let pasteBtn = UIBarButtonItem(
+            title: "Paste Cookie",
+            style: .plain,
+            target: self,
+            action: #selector(handlePasteCookie)
+        )
         useProfileButton = UIBarButtonItem(
-            title: "Guardar sesión",
+            title: "Save Session",
             style: .done,
             target: self,
             action: #selector(handleManualCapture)
         )
         useProfileButton.isEnabled = false
-        navigationItem.rightBarButtonItem = useProfileButton
+        navigationItem.rightBarButtonItems = [useProfileButton, pasteBtn]
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
@@ -40,7 +48,8 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
         webView.translatesAutoresizingMaskIntoConstraints = false
         webView.navigationDelegate = self
         webView.backgroundColor = Theme.background
-        webView.customUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+        // Exact desktop Safari UA from BitChord's SignInUserAgent.swift (no "Mobile/" token!)
+        webView.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15"
 
         bannerLabel.translatesAutoresizingMaskIntoConstraints = false
         bannerLabel.backgroundColor = Theme.surface
@@ -48,7 +57,7 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
         bannerLabel.font = UIFont.systemFont(ofSize: 12, weight: .medium)
         bannerLabel.textAlignment = .center
         bannerLabel.numberOfLines = 2
-        bannerLabel.text = "Inicia sesión con tu cuenta de Google. Cuando cargue YouTube Music, toca «Guardar sesión»."
+        bannerLabel.text = "Sign in with Google. Once YouTube Music loads, tap \"Save Session\" (or use \"Paste Cookie\")."
 
         spinner.translatesAutoresizingMaskIntoConstraints = false
         spinner.hidesWhenStopped = true
@@ -86,6 +95,47 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
         captureSession(autoDismiss: true)
     }
 
+    @objc private func handlePasteCookie() {
+        let alert = UIAlertController(
+            title: "Import YouTube Music Cookie",
+            message: "Paste your Cookie header from music.youtube.com (must include SAPISID=...). Useful if older iOS WebKit cannot load Google's login page.",
+            preferredStyle: .alert
+        )
+        alert.addTextField {
+            $0.placeholder = "SAPISID=...; SID=...; HSID=..."
+            $0.autocapitalizationType = .none
+            $0.autocorrectionType = .no
+        }
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Save", style: .default) { [weak self] _ in
+            guard let raw = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !raw.isEmpty else { return }
+            let sapisid = AuthStore.extractCookieValue(named: "SAPISID", from: raw)
+                ?? AuthStore.extractCookieValue(named: "__Secure-3PAPISID", from: raw)
+            guard let sapisid = sapisid, !sapisid.isEmpty else {
+                let err = UIAlertController(title: "Invalid Cookie", message: "The cookie must contain SAPISID= or __Secure-3PAPISID=.", preferredStyle: .alert)
+                err.addAction(UIAlertAction(title: "OK", style: .default))
+                self?.present(err, animated: true)
+                return
+            }
+            let session = YouTubeSession(
+                cookie: raw,
+                sapisid: sapisid,
+                dataSyncId: nil,
+                pageId: nil,
+                authUser: "0",
+                visitorData: nil,
+                clientVersion: nil,
+                accountName: "YouTube Music Account",
+                accountHandle: nil
+            )
+            AuthStore.shared.saveSession(session)
+            self?.onSignedIn?()
+            self?.dismiss(animated: true)
+        })
+        present(alert, animated: true)
+    }
+
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         spinner.startAnimating()
     }
@@ -95,7 +145,7 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
         guard let host = webView.url?.host?.lowercased() else { return }
         if host.contains("music.youtube.com") {
             useProfileButton.isEnabled = true
-            bannerLabel.text = "Sesión detectada en YouTube Music. Pulsa «Guardar sesión» arriba."
+            bannerLabel.text = "YouTube Music detected. Tap \"Save Session\" above to finish."
             bannerLabel.textColor = .white
             if !hasCaptured {
                 captureSession(autoDismiss: false)
@@ -137,8 +187,8 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
                     if autoDismiss {
                         DispatchQueue.main.async {
                             let alert = UIAlertController(
-                                title: "Aún no has iniciado sesión",
-                                message: "Completa el inicio de sesión de Google hasta ver la página principal de YouTube Music.",
+                                title: "Not Signed In Yet",
+                                message: "Complete Google sign-in until YouTube Music loads, or use \"Paste Cookie\".",
                                 preferredStyle: .alert
                             )
                             alert.addAction(UIAlertAction(title: "OK", style: .default))
@@ -157,7 +207,7 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
                     authUser: (dict["authUser"] as? String)?.isEmpty == false ? (dict["authUser"] as? String) : "0",
                     visitorData: (dict["visitorData"] as? String)?.isEmpty == false ? (dict["visitorData"] as? String) : nil,
                     clientVersion: (dict["clientVersion"] as? String)?.isEmpty == false ? (dict["clientVersion"] as? String) : nil,
-                    accountName: "Cuenta de YouTube Music",
+                    accountName: "YouTube Music Account",
                     accountHandle: nil
                 )
                 AuthStore.shared.saveSession(session)
@@ -167,7 +217,7 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
                     if autoDismiss {
                         self.dismiss(animated: true)
                     } else {
-                        self.bannerLabel.text = "✓ Sesión guardada. Puedes cerrar o cambiar de canal."
+                        self.bannerLabel.text = "✓ Session saved! You can close this window."
                         self.bannerLabel.textColor = Theme.losslessBadge
                     }
                 }

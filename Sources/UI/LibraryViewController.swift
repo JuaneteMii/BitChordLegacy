@@ -6,7 +6,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Biblioteca"
+        title = "Library"
         view.backgroundColor = Theme.background
         navigationController?.navigationBar.prefersLargeTitles = true
 
@@ -51,10 +51,10 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     }
 
     @objc private func handleCreatePlaylist() {
-        let alert = UIAlertController(title: "Nueva Playlist", message: "Escribe un nombre para tu playlist local", preferredStyle: .alert)
-        alert.addTextField { $0.placeholder = "Mis favoritas" }
-        alert.addAction(UIAlertAction(title: "Cancelar", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Crear", style: .default) { _ in
+        let alert = UIAlertController(title: "New Playlist", message: "Enter a name for your local playlist", preferredStyle: .alert)
+        alert.addTextField { $0.placeholder = "My Favorites" }
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Create", style: .default) { _ in
             if let name = alert.textFields?.first?.text, !name.isEmpty {
                 LibraryStore.shared.createPlaylist(name: name)
             }
@@ -69,16 +69,16 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         if !ytPlaylists.isEmpty {
             switch section {
-            case 0: return "Tu colección"
-            case 1: return "Playlists de YouTube Music"
-            case 2: return "Tus Playlists locales"
-            default: return "Reproducidas recientemente"
+            case 0: return "Your Collection"
+            case 1: return "YouTube Music Playlists"
+            case 2: return "Local Playlists"
+            default: return "Recently Played"
             }
         }
         switch section {
-        case 0: return "Tu colección"
-        case 1: return "Tus Playlists"
-        default: return "Reproducidas recientemente"
+        case 0: return "Your Collection"
+        case 1: return "Playlists"
+        default: return "Recently Played"
         }
     }
 
@@ -117,12 +117,12 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
             if indexPath.row == 0 {
                 cell.imageView?.image = IconFactory.image(.heartFilled, size: 22, color: Theme.accent)
                 cell.imageView?.tintColor = Theme.accent
-                cell.textLabel?.text = "Favoritos"
+                cell.textLabel?.text = "Favorites"
                 cell.detailTextLabel?.text = "\(LibraryStore.shared.favorites.count)"
             } else {
                 cell.imageView?.image = IconFactory.image(.download, size: 22, color: Theme.losslessBadge)
                 cell.imageView?.tintColor = Theme.losslessBadge
-                cell.textLabel?.text = "Descargas Offline"
+                cell.textLabel?.text = "Offline Downloads"
                 cell.detailTextLabel?.text = "\(LibraryStore.shared.downloads.count)"
             }
             return cell
@@ -145,7 +145,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
             if playlists.isEmpty {
                 let cell = UITableViewCell(style: .default, reuseIdentifier: "EmptyPlaylist")
                 cell.backgroundColor = .clear
-                cell.textLabel?.text = "Toca + arriba para crear una playlist"
+                cell.textLabel?.text = "Tap + above to create a playlist"
                 cell.textLabel?.textColor = Theme.textSecondary
                 cell.selectionStyle = .none
                 return cell
@@ -179,11 +179,11 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
         let sec = logicalSection(indexPath.section)
         if sec == 0 {
             if indexPath.row == 0 {
-                let vc = CollectionDetailViewController(title: "Favoritos", tracks: LibraryStore.shared.favorites)
+                let vc = CollectionDetailViewController(title: "Favorites", tracks: LibraryStore.shared.favorites)
                 navigationController?.pushViewController(vc, animated: true)
             } else {
                 let downloadedTracks = LibraryStore.shared.downloads.map { $0.track }
-                let vc = CollectionDetailViewController(title: "Descargas Offline", tracks: downloadedTracks)
+                let vc = CollectionDetailViewController(title: "Offline Downloads", tracks: downloadedTracks)
                 navigationController?.pushViewController(vc, animated: true)
             }
         } else if sec == 1 {

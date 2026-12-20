@@ -18,28 +18,28 @@ final class MainTabBarController: UITabBarController {
     private func setupTabs() {
         let home = UINavigationController(rootViewController: HomeViewController())
         home.tabBarItem = UITabBarItem(
-            title: "Inicio",
+            title: "Home",
             image: IconFactory.image(.home, size: 22, color: Theme.textSecondary),
             selectedImage: IconFactory.image(.home, size: 22, color: Theme.accent)
         )
 
         let search = UINavigationController(rootViewController: SearchViewController())
         search.tabBarItem = UITabBarItem(
-            title: "Buscar",
+            title: "Search",
             image: IconFactory.image(.search, size: 22, color: Theme.textSecondary),
             selectedImage: IconFactory.image(.search, size: 22, color: Theme.accent)
         )
 
         let library = UINavigationController(rootViewController: LibraryViewController())
         library.tabBarItem = UITabBarItem(
-            title: "Biblioteca",
+            title: "Library",
             image: IconFactory.image(.library, size: 22, color: Theme.textSecondary),
             selectedImage: IconFactory.image(.library, size: 22, color: Theme.accent)
         )
 
         let settings = UINavigationController(rootViewController: SettingsViewController())
         settings.tabBarItem = UITabBarItem(
-            title: "Ajustes",
+            title: "Settings",
             image: IconFactory.image(.settings, size: 22, color: Theme.textSecondary),
             selectedImage: IconFactory.image(.settings, size: 22, color: Theme.accent)
         )
@@ -70,8 +70,8 @@ final class MainTabBarController: UITabBarController {
             object: nil,
             queue: .main
         ) { [weak self] note in
-            let message = (note.object as? String) ?? "Error de reproducción"
-            let alert = UIAlertController(title: "Error de audio", message: message, preferredStyle: .alert)
+            let message = (note.object as? String) ?? "Playback error"
+            let alert = UIAlertController(title: "Playback Error", message: message, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "OK", style: .default))
             self?.present(alert, animated: true)
         }

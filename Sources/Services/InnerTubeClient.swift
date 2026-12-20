@@ -1,10 +1,10 @@
 import Foundation
 
 enum InnerTubeSearchFilter: String, CaseIterable {
-    case all = "Todo"
-    case songs = "Canciones"
-    case albums = "Álbumes"
-    case artists = "Artistas"
+    case all = "All"
+    case songs = "Songs"
+    case albums = "Albums"
+    case artists = "Artists"
     case playlists = "Playlists"
 
     var params: String? {
@@ -29,7 +29,13 @@ final class InnerTubeClient {
     private let session: URLSession
     private let musicBaseURL = "https://music.youtube.com/youtubei/v1"
     private let mainBaseURL = "https://www.youtube.com/youtubei/v1"
+
+    private let webUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
+    private let visionOSUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
+
     private var cachedVisitorData: String?
+    private var anonymousVisitorData: String?
+    private var anonymousVisitorDate: Date?
 
     private init() {
         let config = URLSessionConfiguration.default
@@ -38,104 +44,52 @@ final class InnerTubeClient {
         session = URLSession(configuration: config)
     }
 
-    // MARK: - Client Identities (Synced from BitChord's PlayerClient.kt)
+    // MARK: - Anonymous Visitor Minting (Exact port of BitChord's Innertube.mintAnonymousVisitor)
 
-    private struct PlayerClientProfile {
-        let name: String
-        let clientName: String
-        let clientVersion: String
-        let clientId: String
-        let userAgent: String
-        let extraClientFields: [String: Any]
-        let extraBodyFields: [String: Any]
-        let origin: String?
-        let attachCookies: Bool
+    private func getAnonymousVisitor(completion: @escaping (String?) -> Void) {
+        if let v = anonymousVisitorData, let d = anonymousVisitorDate, Date().timeIntervalSince(d) < 6 * 3600 {
+            completion(v)
+            return
+        }
+        guard let url = URL(string: "https://www.youtube.com/sw.js_data") else {
+            completion(nil)
+            return
+        }
+        var req = URLRequest(url: url)
+        req.setValue(webUserAgent, forHTTPHeaderField: "User-Agent")
+
+        session.dataTask(with: req) { [weak self] data, _, _ in
+            guard let self = self, let data = data, let text = String(data: data, encoding: .utf8) else {
+                completion(nil)
+                return
+            }
+            let regex = try? NSRegularExpression(pattern: "Cg[A-Za-z0-9_%-]{20,}", options: [])
+            let nsText = text as NSString
+            if let match = regex?.firstMatch(in: text, options: [], range: NSRange(location: 0, length: nsText.length)) {
+                let visitor = nsText.substring(with: match.range)
+                self.anonymousVisitorData = visitor
+                self.anonymousVisitorDate = Date()
+                completion(visitor)
+                return
+            }
+            completion(nil)
+        }.resume()
     }
 
-    private func playerProfiles() -> [PlayerClientProfile] {
-        return [
-            // 1. IOS 21.29.1 — Verified live HTTP 200 without login; provides native Apple HLS audio-only manifests (itag 234/233)
-            PlayerClientProfile(
-                name: "IOS_RECENT",
-                clientName: "IOS",
-                clientVersion: "21.29.1",
-                clientId: "5",
-                userAgent: "com.google.ios.youtube/21.29.1 (iPhone16,2; U; CPU iOS 18_5 like Mac OS X;)",
-                extraClientFields: [
-                    "deviceMake": "Apple",
-                    "deviceModel": "iPhone16,2",
-                    "osName": "iPhone",
-                    "osVersion": "18.5.22F70"
-                ],
-                extraBodyFields: [:],
-                origin: nil,
-                attachCookies: false
-            ),
-            // 2. IOS 21.26.4 — secondary iOS build
-            PlayerClientProfile(
-                name: "IOS",
-                clientName: "IOS",
-                clientVersion: "21.26.4",
-                clientId: "5",
-                userAgent: "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
-                extraClientFields: [
-                    "deviceMake": "Apple",
-                    "deviceModel": "iPhone16,2",
-                    "osName": "iPhone",
-                    "osVersion": "18.3.2.22D82"
-                ],
-                extraBodyFields: [:],
-                origin: nil,
-                attachCookies: false
-            ),
-            // 3. ANDROID_MUSIC 8.39.42 — works best when signed in
-            PlayerClientProfile(
-                name: "ANDROID_MUSIC",
-                clientName: "ANDROID_MUSIC",
-                clientVersion: "8.39.42",
-                clientId: "21",
-                userAgent: "com.google.android.apps.youtube.music/8.39.42 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002) gzip",
-                extraClientFields: [
-                    "osName": "Android",
-                    "osVersion": "15",
-                    "deviceMake": "Google",
-                    "deviceModel": "Pixel 9 Pro",
-                    "androidSdkVersion": 35
-                ],
-                extraBodyFields: [:],
-                origin: nil,
-                attachCookies: true
-            ),
-            // 4. ANDROID_VR 1.65.10 — last resort
-            PlayerClientProfile(
-                name: "ANDROID_VR",
-                clientName: "ANDROID_VR",
-                clientVersion: "1.65.10",
-                clientId: "28",
-                userAgent: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-                extraClientFields: [
-                    "deviceMake": "Oculus",
-                    "deviceModel": "Quest 3",
-                    "osName": "Android",
-                    "osVersion": "12L",
-                    "androidSdkVersion": 32
-                ],
-                extraBodyFields: [:],
-                origin: nil,
-                attachCookies: false
-            )
-        ]
+    func forgetAnonymousVisitor() {
+        anonymousVisitorData = nil
+        anonymousVisitorDate = nil
     }
+
+    // MARK: - Context Builders
 
     private func webRemixContext() -> [String: Any] {
-        let lang = Locale.preferredLanguages.first?.prefix(2) ?? "es"
-        let region = Locale.current.regionCode ?? "ES"
         let version = AuthStore.shared.session?.clientVersion ?? "1.20260115.01.00"
         var client: [String: Any] = [
             "clientName": "WEB_REMIX",
             "clientVersion": version,
-            "hl": String(lang),
-            "gl": region
+            "hl": "en",
+            "gl": Locale.current.regionCode ?? "US"
         ]
         if let visitor = AuthStore.shared.session?.visitorData ?? cachedVisitorData {
             client["visitorData"] = visitor
@@ -151,7 +105,7 @@ final class InnerTubeClient {
         let version = AuthStore.shared.session?.clientVersion ?? "1.20260115.01.00"
         var headers: [String: String] = [
             "Content-Type": "application/json",
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
+            "User-Agent": webUserAgent,
             "Origin": "https://music.youtube.com",
             "Referer": "https://music.youtube.com/",
             "X-YouTube-Client-Name": "67",
@@ -284,7 +238,7 @@ final class InnerTubeClient {
         }
     }
 
-    // MARK: - Stream Resolution (BitChord Multi-Client Walk with Fallback Index)
+    // MARK: - Stream Resolution (BitChord CleanVisionClient + IOS HLS fallback)
 
     func resolveStream(
         videoId: String,
@@ -293,130 +247,168 @@ final class InnerTubeClient {
         preferDirectFile: Bool = false,
         completion: @escaping (ResolvedStream?, Int, Error?) -> Void
     ) {
-        let profiles = playerProfiles()
-        tryProfile(index: startProfileIndex, profiles: profiles, videoId: videoId, quality: quality, preferDirectFile: preferDirectFile, lastError: nil, completion: completion)
+        if startProfileIndex == 0 {
+            resolveWithCleanVision(videoId: videoId, quality: quality) { [weak self] stream, err in
+                if let stream = stream {
+                    DispatchQueue.main.async { completion(stream, 0, nil) }
+                    return
+                }
+                self?.forgetAnonymousVisitor()
+                self?.resolveWithIOSHLS(videoId: videoId, quality: quality, preferDirectFile: preferDirectFile) { iosStream, iosErr in
+                    if let iosStream = iosStream {
+                        DispatchQueue.main.async { completion(iosStream, 1, nil) }
+                    } else {
+                        DispatchQueue.main.async { completion(nil, 2, err ?? iosErr) }
+                    }
+                }
+            }
+        } else if startProfileIndex == 1 {
+            resolveWithIOSHLS(videoId: videoId, quality: quality, preferDirectFile: preferDirectFile) { iosStream, iosErr in
+                DispatchQueue.main.async { completion(iosStream, 1, iosErr) }
+            }
+        } else {
+            let err = NSError(
+                domain: "InnerTubeClient",
+                code: -1,
+                userInfo: [NSLocalizedDescriptionKey: "Could not resolve a playable audio stream for this track."]
+            )
+            DispatchQueue.main.async { completion(nil, startProfileIndex, err) }
+        }
     }
 
-    private func tryProfile(
-        index: Int,
-        profiles: [PlayerClientProfile],
+    /// Exact Swift port of BitChord's CleanVisionClient.kt (VISIONOS 1.02 + anonymous sw.js_data visitorData).
+    /// Returns direct, unthrottled audio/mp4 URLs with zero signature/n-param/po_token requirements.
+    private func resolveWithCleanVision(
+        videoId: String,
+        quality: AudioQualityPreference,
+        completion: @escaping (ResolvedStream?, Error?) -> Void
+    ) {
+        getAnonymousVisitor { [weak self] visitor in
+            guard let self = self, let visitor = visitor, !visitor.isEmpty else {
+                completion(nil, NSError(domain: "CleanVision", code: -1, userInfo: [NSLocalizedDescriptionKey: "Could not obtain YouTube visitor token."]))
+                return
+            }
+
+            let body: [String: Any] = [
+                "context": [
+                    "client": [
+                        "clientName": "VISIONOS",
+                        "clientVersion": "1.02",
+                        "deviceMake": "Apple",
+                        "deviceModel": "RealityDevice17,1",
+                        "userAgent": self.visionOSUserAgent,
+                        "osName": "visionOS",
+                        "osVersion": "26.5.23O471",
+                        "hl": "en",
+                        "gl": "US",
+                        "visitorData": visitor
+                    ]
+                ],
+                "videoId": videoId,
+                "contentCheckOk": true,
+                "racyCheckOk": true
+            ]
+
+            let headers: [String: String] = [
+                "Content-Type": "application/json",
+                "User-Agent": self.visionOSUserAgent,
+                "X-YouTube-Client-Name": "101",
+                "X-YouTube-Client-Version": "1.02",
+                "X-Goog-Visitor-Id": visitor,
+                "Origin": "https://www.youtube.com"
+            ]
+
+            self.postJSON(urlString: "\(self.mainBaseURL)/player?prettyPrint=false", body: body, headers: headers) { json, error in
+                guard let json = json else {
+                    completion(nil, error)
+                    return
+                }
+                let ps = json["playabilityStatus"] as? [String: Any]
+                let status = ps?["status"] as? String ?? "UNKNOWN"
+                guard status == "OK",
+                      let streamingData = json["streamingData"] as? [String: Any] else {
+                    let reason = (ps?["reason"] as? String) ?? status
+                    completion(nil, NSError(domain: "CleanVision", code: -2, userInfo: [NSLocalizedDescriptionKey: "VISIONOS: \(reason)"]))
+                    return
+                }
+
+                if let stream = self.extractDirectM4A(from: streamingData, quality: quality, headers: [:]) {
+                    completion(stream, nil)
+                } else {
+                    completion(nil, NSError(domain: "CleanVision", code: -3, userInfo: [NSLocalizedDescriptionKey: "VISIONOS returned no ready audio/mp4 URL."]))
+                }
+            }
+        }
+    }
+
+    /// Secondary fallback: IOS 21.29.1 Audio-Only HLS (.m3u8) for music videos.
+    private func resolveWithIOSHLS(
         videoId: String,
         quality: AudioQualityPreference,
         preferDirectFile: Bool,
-        lastError: Error?,
-        completion: @escaping (ResolvedStream?, Int, Error?) -> Void
+        completion: @escaping (ResolvedStream?, Error?) -> Void
     ) {
-        guard index < profiles.count else {
-            let err = lastError ?? NSError(
-                domain: "InnerTubeClient",
-                code: -1,
-                userInfo: [NSLocalizedDescriptionKey: "YouTube no devolvió un audio reproducible. Inicia sesión en Ajustes o prueba otra canción."]
-            )
-            DispatchQueue.main.async { completion(nil, index, err) }
-            return
-        }
-
-        let profile = profiles[index]
-        let lang = Locale.preferredLanguages.first?.prefix(2) ?? "es"
-        let region = Locale.current.regionCode ?? "ES"
-
-        var clientDict: [String: Any] = [
-            "clientName": profile.clientName,
-            "clientVersion": profile.clientVersion,
-            "hl": String(lang),
-            "gl": region
-        ]
-        for (k, v) in profile.extraClientFields {
-            clientDict[k] = v
-        }
-        if let visitor = AuthStore.shared.session?.visitorData ?? cachedVisitorData {
-            clientDict["visitorData"] = visitor
-        }
-
-        var body: [String: Any] = [
-            "context": ["client": clientDict],
+        let ua = "com.google.ios.youtube/21.29.1 (iPhone16,2; U; CPU iOS 18_5 like Mac OS X;)"
+        let body: [String: Any] = [
+            "context": [
+                "client": [
+                    "clientName": "IOS",
+                    "clientVersion": "21.29.1",
+                    "deviceMake": "Apple",
+                    "deviceModel": "iPhone16,2",
+                    "osName": "iPhone",
+                    "osVersion": "18.5.22F70",
+                    "hl": "en",
+                    "gl": "US"
+                ]
+            ],
             "videoId": videoId,
             "contentCheckOk": true,
             "racyCheckOk": true
         ]
-        for (k, v) in profile.extraBodyFields {
-            body[k] = v
-        }
-
-        let host = (profile.origin == "https://music.youtube.com") ? musicBaseURL : mainBaseURL
-        var headers: [String: String] = [
+        let headers: [String: String] = [
             "Content-Type": "application/json",
-            "User-Agent": profile.userAgent,
-            "X-YouTube-Client-Name": profile.clientId,
-            "X-YouTube-Client-Version": profile.clientVersion
+            "User-Agent": ua,
+            "X-YouTube-Client-Name": "5",
+            "X-YouTube-Client-Version": "21.29.1"
         ]
-        if let visitor = AuthStore.shared.session?.visitorData ?? cachedVisitorData {
-            headers["X-Goog-Visitor-Id"] = visitor
-        }
-        if profile.attachCookies && AuthStore.shared.isSignedIn {
-            AuthStore.shared.applyAuthHeaders(to: &headers, origin: "https://www.youtube.com")
-        }
 
-        postJSON(urlString: "\(host)/player?prettyPrint=false", body: body, headers: headers) { json, error in
-            if let json = json {
-                self.captureVisitorData(from: json)
-                let status = (json["playabilityStatus"] as? [String: Any])?["status"] as? String
-                if status == "OK" || status == nil,
-                   let streamingData = json["streamingData"] as? [String: Any] {
-                    // For live streaming on iOS 12-18 AVPlayer, prefer dedicated Audio-Only HLS (.m3u8)
-                    // extracted from hlsManifestUrl — AVPlayer plays it 100% natively without fMP4 parse failures!
-                    if !preferDirectFile,
-                       let hlsStr = streamingData["hlsManifestUrl"] as? String,
-                       let hlsURL = URL(string: hlsStr) {
-                        self.extractAudioOnlyHLS(from: hlsURL, quality: quality, profile: profile) { resolvedHLS in
-                            if let resolved = resolvedHLS {
-                                DispatchQueue.main.async { completion(resolved, index, nil) }
-                            } else if let fallback = self.extractDirectAudioStream(from: streamingData, quality: quality, profile: profile) {
-                                DispatchQueue.main.async { completion(fallback, index, nil) }
-                            } else {
-                                self.tryProfile(index: index + 1, profiles: profiles, videoId: videoId, quality: quality, preferDirectFile: preferDirectFile, lastError: error, completion: completion)
-                            }
-                        }
-                        return
-                    }
-
-                    if let resolved = self.extractDirectAudioStream(from: streamingData, quality: quality, profile: profile) {
-                        DispatchQueue.main.async { completion(resolved, index, nil) }
-                        return
-                    }
-                }
+        postJSON(urlString: "\(mainBaseURL)/player?prettyPrint=false", body: body, headers: headers) { json, error in
+            guard let json = json,
+                  let streamingData = json["streamingData"] as? [String: Any] else {
+                completion(nil, error)
+                return
             }
-            self.tryProfile(index: index + 1, profiles: profiles, videoId: videoId, quality: quality, preferDirectFile: preferDirectFile, lastError: error, completion: completion)
+
+            if !preferDirectFile,
+               let hlsStr = streamingData["hlsManifestUrl"] as? String,
+               let hlsURL = URL(string: hlsStr) {
+                self.extractAudioOnlyHLS(from: hlsURL, quality: quality, userAgent: ua) { resolved in
+                    completion(resolved, resolved == nil ? error : nil)
+                }
+                return
+            }
+
+            if let direct = self.extractDirectM4A(from: streamingData, quality: quality, headers: ["User-Agent": ua]) {
+                completion(direct, nil)
+            } else {
+                completion(nil, NSError(domain: "IOSClient", code: -3, userInfo: [NSLocalizedDescriptionKey: "No playable audio stream found."]))
+            }
         }
     }
 
-    /// Parses YouTube's HLS master manifest and selects the highest-quality TYPE=AUDIO playlist (itag 234 > 233).
     private func extractAudioOnlyHLS(
         from masterURL: URL,
         quality: AudioQualityPreference,
-        profile: PlayerClientProfile,
+        userAgent: String,
         completion: @escaping (ResolvedStream?) -> Void
     ) {
-        var mediaHeaders: [String: String] = ["User-Agent": profile.userAgent]
-        if let origin = profile.origin {
-            mediaHeaders["Origin"] = origin
-            mediaHeaders["Referer"] = "\(origin)/"
-        }
-
         var req = URLRequest(url: masterURL)
-        req.setValue(profile.userAgent, forHTTPHeaderField: "User-Agent")
+        req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
 
         session.dataTask(with: req) { data, _, _ in
             guard let data = data, let text = String(data: data, encoding: .utf8) else {
-                // Fallback to master HLS URL directly
-                completion(ResolvedStream(
-                    url: masterURL,
-                    headers: mediaHeaders,
-                    qualityLabel: "AAC · HLS",
-                    sourceName: "YouTube Music",
-                    isLossless: false,
-                    fileExtension: "m3u8"
-                ))
+                completion(ResolvedStream(url: masterURL, headers: [:], qualityLabel: "AAC · HLS", sourceName: "YouTube Music", isLossless: false, fileExtension: "m3u8"))
                 return
             }
 
@@ -430,92 +422,49 @@ final class InnerTubeClient {
                 guard let url = URL(string: uriStr) else { continue }
 
                 var itag = 233
-                if uriStr.contains("/itag/234/") || line.contains("GROUP-ID=\"234\"") {
-                    itag = 234
-                } else if uriStr.contains("/itag/235/") || line.contains("GROUP-ID=\"235\"") {
-                    itag = 235
-                }
+                if uriStr.contains("/itag/234/") || line.contains("GROUP-ID=\"234\"") { itag = 234 }
+                else if uriStr.contains("/itag/235/") || line.contains("GROUP-ID=\"235\"") { itag = 235 }
                 audioPlaylists.append((itag: itag, url: url))
             }
 
             let sorted = audioPlaylists.sorted { $0.itag > $1.itag }
             let chosen = (quality == .normal) ? (sorted.last ?? sorted.first) : sorted.first
-
-            if let pick = chosen {
-                let label = pick.itag >= 234 ? "HIGH · AAC HLS" : "AAC · HLS"
-                completion(ResolvedStream(
-                    url: pick.url,
-                    headers: mediaHeaders,
-                    qualityLabel: label,
-                    sourceName: "YouTube Music",
-                    isLossless: false,
-                    fileExtension: "m3u8"
-                ))
-            } else {
-                completion(ResolvedStream(
-                    url: masterURL,
-                    headers: mediaHeaders,
-                    qualityLabel: "AAC · HLS",
-                    sourceName: "YouTube Music",
-                    isLossless: false,
-                    fileExtension: "m3u8"
-                ))
-            }
+            let targetURL = chosen?.url ?? masterURL
+            let label = (chosen?.itag ?? 233) >= 234 ? "HIGH · AAC HLS" : "AAC · HLS"
+            completion(ResolvedStream(url: targetURL, headers: [:], qualityLabel: label, sourceName: "YouTube Music", isLossless: false, fileExtension: "m3u8"))
         }.resume()
     }
 
-    private func extractDirectAudioStream(from streamingData: [String: Any], quality: AudioQualityPreference, profile: PlayerClientProfile) -> ResolvedStream? {
-        var mediaHeaders: [String: String] = ["User-Agent": profile.userAgent]
-        if let origin = profile.origin {
-            mediaHeaders["Origin"] = origin
-            mediaHeaders["Referer"] = "\(origin)/"
+    private func extractDirectM4A(from streamingData: [String: Any], quality: AudioQualityPreference, headers: [String: String]) -> ResolvedStream? {
+        guard let adaptiveFormats = streamingData["adaptiveFormats"] as? [[String: Any]] else { return nil }
+        let m4aStreams = adaptiveFormats.filter { fmt in
+            guard let mime = fmt["mimeType"] as? String,
+                  let urlStr = fmt["url"] as? String, !urlStr.isEmpty else { return false }
+            return mime.lowercased().contains("audio/mp4")
         }
 
-        if let adaptiveFormats = streamingData["adaptiveFormats"] as? [[String: Any]] {
-            let m4aStreams = adaptiveFormats.filter { fmt in
-                guard let mime = fmt["mimeType"] as? String,
-                      let urlStr = fmt["url"] as? String, !urlStr.isEmpty else { return false }
-                return mime.lowercased().contains("audio/mp4")
-            }
-
-            let sorted = m4aStreams.sorted { a, b in
-                let ba = (a["bitrate"] as? Int) ?? 0
-                let bb = (b["bitrate"] as? Int) ?? 0
-                return ba > bb
-            }
-
-            let chosen = (quality == .normal) ? (sorted.last ?? sorted.first) : sorted.first
-            if let fmt = chosen, let urlStr = fmt["url"] as? String, let url = URL(string: urlStr) {
-                let bitrate = (fmt["bitrate"] as? Int) ?? 128000
-                let kbps = max(48, bitrate / 1000)
-                let label = kbps >= 200 ? "HIGH · \(kbps) kbps AAC" : "AAC · \(kbps) kbps"
-                return ResolvedStream(
-                    url: url,
-                    headers: mediaHeaders,
-                    qualityLabel: label,
-                    sourceName: "YouTube Music",
-                    isLossless: false,
-                    fileExtension: "m4a"
-                )
-            }
+        let sorted = m4aStreams.sorted { a, b in
+            let ba = (a["bitrate"] as? Int) ?? 0
+            let bb = (b["bitrate"] as? Int) ?? 0
+            return ba > bb
         }
 
-        if let formats = streamingData["formats"] as? [[String: Any]] {
-            for fmt in formats {
-                if let urlStr = fmt["url"] as? String, let url = URL(string: urlStr) {
-                    return ResolvedStream(
-                        url: url,
-                        headers: mediaHeaders,
-                        qualityLabel: "MP4 · Estándar",
-                        sourceName: "YouTube Music",
-                        isLossless: false,
-                        fileExtension: "mp4"
-                    )
-                }
-            }
+        let chosen = (quality == .normal) ? (sorted.last ?? sorted.first) : sorted.first
+        guard let fmt = chosen, let urlStr = fmt["url"] as? String, let url = URL(string: urlStr) else {
+            return nil
         }
 
-        return nil
+        let bitrate = (fmt["bitrate"] as? Int) ?? 128000
+        let kbps = max(48, bitrate / 1000)
+        let label = kbps >= 200 ? "HIGH · \(kbps) kbps AAC" : "AAC · \(kbps) kbps"
+        return ResolvedStream(
+            url: url,
+            headers: headers,
+            qualityLabel: label,
+            sourceName: "YouTube Music",
+            isLossless: false,
+            fileExtension: "m4a"
+        )
     }
 
     private func captureVisitorData(from json: [String: Any]) {
@@ -529,7 +478,7 @@ final class InnerTubeClient {
 
     private func postJSON(urlString: String, body: [String: Any], headers: [String: String], completion: @escaping ([String: Any]?, Error?) -> Void) {
         guard let url = URL(string: urlString) else {
-            completion(nil, NSError(domain: "InnerTubeClient", code: -2, userInfo: [NSLocalizedDescriptionKey: "URL inválida"]))
+            completion(nil, NSError(domain: "InnerTubeClient", code: -2, userInfo: [NSLocalizedDescriptionKey: "Invalid URL"]))
             return
         }
         var request = URLRequest(url: url)
@@ -548,7 +497,7 @@ final class InnerTubeClient {
             guard code >= 200, code < 300,
                   let data = data,
                   let json = (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: Any] else {
-                completion(nil, NSError(domain: "InnerTubeClient", code: code, userInfo: [NSLocalizedDescriptionKey: "HTTP \(code) de YouTube"]))
+                completion(nil, NSError(domain: "InnerTubeClient", code: code, userInfo: [NSLocalizedDescriptionKey: "YouTube HTTP \(code)"]))
                 return
             }
             completion(json, nil)
@@ -563,7 +512,7 @@ final class InnerTubeClient {
         collectDictionaries(in: json, matchingKey: "musicCarouselShelfRenderer", into: &carousels)
 
         for carousel in carousels {
-            let title = extractText(from: carousel["header"]) ?? "Recomendado"
+            let title = extractText(from: carousel["header"]) ?? "Recommended"
             guard let contents = carousel["contents"] as? [[String: Any]] else { continue }
             var tracks: [Track] = []
             var collections: [MusicCollection] = []
@@ -611,7 +560,7 @@ final class InnerTubeClient {
         collectDictionaries(in: json, matchingKey: "musicCardShelfRenderer", into: &cardShelves)
         for card in cardShelves {
             if let videoId = findFirstString(in: card["onTap"], key: "videoId"), !seenTrackIDs.contains(videoId) {
-                let title = extractText(from: card["title"]) ?? "Sin título"
+                let title = extractText(from: card["title"]) ?? "Untitled"
                 let subtitle = extractText(from: card["subtitle"]) ?? "YouTube Music"
                 let thumb = extractBestThumbnail(from: card["thumbnail"])
                 seenTrackIDs.insert(videoId)
@@ -662,7 +611,7 @@ final class InnerTubeClient {
         for panel in panels {
             guard let videoId = panel["videoId"] as? String, !seen.contains(videoId) else { continue }
             seen.insert(videoId)
-            let title = extractText(from: panel["title"]) ?? "Sin título"
+            let title = extractText(from: panel["title"]) ?? "Untitled"
             let artist = cleanArtist(extractText(from: panel["shortBylineText"]) ?? extractText(from: panel["longBylineText"]) ?? "")
             let durationText = extractText(from: panel["lengthText"]) ?? ""
             let thumb = extractBestThumbnail(from: panel["thumbnail"])
@@ -685,7 +634,7 @@ final class InnerTubeClient {
         }
 
         let columns = (item["flexColumns"] as? [[String: Any]]) ?? []
-        let title = columns.first.flatMap { extractText(from: $0) } ?? "Sin título"
+        let title = columns.first.flatMap { extractText(from: $0) } ?? "Untitled"
         let secondary = columns.count > 1 ? (extractText(from: columns[1]) ?? "") : ""
         let fixedCols = (item["fixedColumns"] as? [[String: Any]]) ?? []
         let fixedText = fixedCols.first.flatMap { extractText(from: $0) } ?? ""
@@ -705,7 +654,7 @@ final class InnerTubeClient {
 
     private func parseTrackFromTwoRowItem(_ item: [String: Any]) -> Track? {
         guard let videoId = findFirstString(in: item["navigationEndpoint"], key: "videoId") else { return nil }
-        let title = extractText(from: item["title"]) ?? "Sin título"
+        let title = extractText(from: item["title"]) ?? "Untitled"
         let subtitle = cleanArtist(extractText(from: item["subtitle"]) ?? "")
         let thumb = extractBestThumbnail(from: item["thumbnailRenderer"])
         return Track(
@@ -718,7 +667,7 @@ final class InnerTubeClient {
 
     private func parseCollectionFromTwoRowItem(_ item: [String: Any]) -> MusicCollection? {
         guard let browseId = findFirstString(in: item["navigationEndpoint"], key: "browseId") else { return nil }
-        let title = extractText(from: item["title"]) ?? "Colección"
+        let title = extractText(from: item["title"]) ?? "Collection"
         let subtitle = extractText(from: item["subtitle"]) ?? ""
         let thumb = extractBestThumbnail(from: item["thumbnailRenderer"])
         let kind = inferCollectionKind(browseId: browseId, subtitle: subtitle)
@@ -728,7 +677,7 @@ final class InnerTubeClient {
     private func parseCollectionFromResponsiveItem(_ item: [String: Any]) -> MusicCollection? {
         guard let browseId = findFirstString(in: item["navigationEndpoint"], key: "browseId") else { return nil }
         let columns = (item["flexColumns"] as? [[String: Any]]) ?? []
-        let title = columns.first.flatMap { extractText(from: $0) } ?? "Colección"
+        let title = columns.first.flatMap { extractText(from: $0) } ?? "Collection"
         let subtitle = columns.count > 1 ? (extractText(from: columns[1]) ?? "") : ""
         let thumb = extractBestThumbnail(from: item["thumbnail"])
         let kind = inferCollectionKind(browseId: browseId, subtitle: subtitle)
@@ -738,8 +687,8 @@ final class InnerTubeClient {
     private func inferCollectionKind(browseId: String, subtitle: String) -> CollectionKind {
         if browseId.hasPrefix("MPRE") || browseId.hasPrefix("OLAK") { return .album }
         if browseId.hasPrefix("UC") { return .artist }
-        if subtitle.lowercased().contains("álbum") || subtitle.lowercased().contains("album") { return .album }
-        if subtitle.lowercased().contains("artista") || subtitle.lowercased().contains("artist") { return .artist }
+        if subtitle.lowercased().contains("album") { return .album }
+        if subtitle.lowercased().contains("artist") { return .artist }
         return .playlist
     }
 
@@ -831,9 +780,9 @@ final class InnerTubeClient {
         let parts = raw.components(separatedBy: " • ").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         let filtered = parts.filter { part in
             let lower = part.lowercased()
-            if lower == "song" || lower == "canción" || lower == "video" || lower == "vídeo" { return false }
+            if lower == "song" || lower == "video" { return false }
             if parseDuration(part) > 0 && part.contains(":") { return false }
-            if lower.contains("views") || lower.contains("reproducciones") || lower.contains("plays") { return false }
+            if lower.contains("views") || lower.contains("plays") { return false }
             return !part.isEmpty
         }
         return filtered.first ?? raw

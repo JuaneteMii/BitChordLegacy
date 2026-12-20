@@ -8,9 +8,9 @@ enum AudioSourceKind: String, Codable {
 }
 
 enum AudioQualityPreference: String, Codable, CaseIterable {
-    case max = "Máxima (Lossless / 256k)"
-    case high = "Alta (AAC)"
-    case normal = "Normal (Ahorro de datos)"
+    case max = "Maximum (Lossless / High AAC)"
+    case high = "High (AAC)"
+    case normal = "Normal (Data Saver)"
 }
 
 struct Track: Codable, Equatable, Hashable {
@@ -115,7 +115,7 @@ struct UserPlaylist: Codable, Equatable {
 enum ExternalServerType: String, Codable, CaseIterable {
     case bitChordAddon = "BitChord Addon (manifest.json)"
     case subsonic = "Subsonic / Navidrome"
-    case customJSON = "Servidor JSON / HTTP"
+    case customJSON = "Custom JSON / HTTP Server"
 }
 
 struct ExternalSourceConfig: Codable, Equatable {

@@ -10,7 +10,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Inicio"
+        title = "Home"
         view.backgroundColor = Theme.background
         navigationController?.navigationBar.prefersLargeTitles = true
 
@@ -43,7 +43,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         emptyLabel.textColor = Theme.textSecondary
         emptyLabel.textAlignment = .center
         emptyLabel.numberOfLines = 0
-        emptyLabel.text = "Desliza hacia abajo para cargar recomendaciones o usa Buscar."
+        emptyLabel.text = "Pull down to load recommendations or use Search."
         emptyLabel.isHidden = true
 
         view.addSubview(tableView)
@@ -94,7 +94,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         if hasRecentSection && section == 0 {
-            return "Escuchado recientemente"
+            return "Recently Played"
         }
         let idx = hasRecentSection ? section - 1 : section
         return shelves[idx].title

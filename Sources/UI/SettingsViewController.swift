@@ -5,7 +5,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Ajustes"
+        title = "Settings"
         view.backgroundColor = Theme.background
         navigationController?.navigationBar.prefersLargeTitles = true
 
@@ -38,20 +38,20 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         switch section {
-        case 0: return "Cuenta de YouTube Music"
-        case 1: return "Calidad de Audio"
-        case 2: return "Servidores y Addons Lossless (estilo BitChord)"
-        case 3: return "Almacenamiento"
-        default: return "Acerca de"
+        case 0: return "YouTube Music Account"
+        case 1: return "Audio Quality"
+        case 2: return "Lossless Servers & Addons (BitChord-style)"
+        case 3: return "Storage"
+        default: return "About"
         }
     }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
         if section == 0 {
-            return "Iniciar sesión sincroniza tu Inicio y tus Playlists de YouTube Music, y ayuda a evitar bloqueos de reproducción."
+            return "Sign in to sync your personalized Home feed and YouTube Music playlists."
         }
         if section == 2 {
-            return "Añade un servidor Addon compatible con BitChord (manifest.json), un servidor Subsonic/Navidrome o un servidor JSON propio para reproducir FLAC/Lossless antes que YouTube Music."
+            return "Add a BitChord-compatible Addon (manifest.json), a Subsonic/Navidrome server, or a custom JSON server to stream Lossless/FLAC before falling back to YouTube Music."
         }
         return nil
     }
@@ -71,26 +71,26 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             if !AuthStore.shared.isSignedIn {
                 let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "SignInCell")
                 cell.backgroundColor = Theme.surface
-                cell.textLabel?.text = "Iniciar sesión en YouTube Music"
+                cell.textLabel?.text = "Sign in to YouTube Music"
                 cell.textLabel?.textColor = Theme.accent
                 cell.textLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
-                cell.detailTextLabel?.text = "Conecta tu cuenta de Google"
+                cell.detailTextLabel?.text = "Connect your Google account or paste cookie"
                 cell.detailTextLabel?.textColor = Theme.textSecondary
                 cell.accessoryType = .disclosureIndicator
                 return cell
             } else if indexPath.row == 0 {
                 let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "AccountCell")
                 cell.backgroundColor = Theme.surface
-                cell.textLabel?.text = "Sesión iniciada en YouTube Music"
+                cell.textLabel?.text = "Signed in to YouTube Music"
                 cell.textLabel?.textColor = Theme.textPrimary
-                cell.detailTextLabel?.text = "Toca para cambiar de cuenta o renovar"
+                cell.detailTextLabel?.text = "Tap to switch account or refresh session"
                 cell.detailTextLabel?.textColor = Theme.losslessBadge
                 cell.accessoryType = .disclosureIndicator
                 return cell
             } else {
                 let cell = UITableViewCell(style: .default, reuseIdentifier: "SignOutCell")
                 cell.backgroundColor = Theme.surface
-                cell.textLabel?.text = "Cerrar sesión"
+                cell.textLabel?.text = "Sign Out"
                 cell.textLabel?.textColor = Theme.accent
                 return cell
             }
@@ -112,7 +112,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             if indexPath.row == sources.count {
                 let cell = UITableViewCell(style: .default, reuseIdentifier: "AddSourceCell")
                 cell.backgroundColor = Theme.surface
-                cell.textLabel?.text = "+ Añadir servidor / Addon"
+                cell.textLabel?.text = "+ Add Server / Addon"
                 cell.textLabel?.textColor = Theme.accent
                 cell.textLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
                 return cell
@@ -137,7 +137,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         if indexPath.section == 3 {
             let cell = UITableViewCell(style: .default, reuseIdentifier: "CacheCell")
             cell.backgroundColor = Theme.surface
-            cell.textLabel?.text = "Limpiar caché de carátulas"
+            cell.textLabel?.text = "Clear Artwork Cache"
             cell.textLabel?.textColor = Theme.accent
             return cell
         }
@@ -149,9 +149,9 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         cell.detailTextLabel?.textColor = Theme.textSecondary
         if indexPath.row == 0 {
             cell.textLabel?.text = "BitChord Legacy"
-            cell.detailTextLabel?.text = "v1.2.0 (iOS 12+)"
+            cell.detailTextLabel?.text = "v1.3.0 (iOS 12+)"
         } else {
-            cell.textLabel?.text = "Sistema actual"
+            cell.textLabel?.text = "System Version"
             cell.detailTextLabel?.text = "iOS \(UIDevice.current.systemVersion)"
         }
         return cell
@@ -181,7 +181,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             }
         } else if indexPath.section == 3 {
             ImageLoader.shared.clearCache()
-            let alert = UIAlertController(title: "Caché limpiada", message: "Se eliminaron las carátulas en caché.", preferredStyle: .alert)
+            let alert = UIAlertController(title: "Cache Cleared", message: "Cached artwork images have been removed.", preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "OK", style: .default))
             present(alert, animated: true)
         }
@@ -206,8 +206,8 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
     private func presentSourceEditor(existing: ExternalSourceConfig?) {
         let sheet = UIAlertController(
-            title: existing == nil ? "Tipo de servidor" : "Editar \(existing!.name)",
-            message: "Elige el protocolo del servidor",
+            title: existing == nil ? "Server Type" : "Edit \(existing!.name)",
+            message: "Choose the server protocol",
             preferredStyle: .actionSheet
         )
         for kind in ExternalServerType.allCases {
@@ -216,15 +216,15 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             })
         }
         if let existing = existing {
-            sheet.addAction(UIAlertAction(title: "Probar conexión actual", style: .default) { [weak self] _ in
+            sheet.addAction(UIAlertAction(title: "Test Current Connection", style: .default) { [weak self] _ in
                 ExternalSourceService.shared.testConnection(source: existing) { ok, msg in
-                    let alert = UIAlertController(title: ok ? "Conexión correcta" : "Error", message: msg, preferredStyle: .alert)
+                    let alert = UIAlertController(title: ok ? "Connection OK" : "Error", message: msg, preferredStyle: .alert)
                     alert.addAction(UIAlertAction(title: "OK", style: .default))
                     self?.present(alert, animated: true)
                 }
             })
         }
-        sheet.addAction(UIAlertAction(title: "Cancelar", style: .cancel))
+        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         if let pop = sheet.popoverPresentationController {
             pop.sourceView = view
             pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
@@ -236,35 +236,35 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         let alert = UIAlertController(
             title: type.rawValue,
             message: type == .subsonic
-                ? "Introduce la URL base de tu servidor Navidrome/Subsonic y credenciales."
-                : "Introduce la URL base o URL de manifest.json del servidor.",
+                ? "Enter your Navidrome/Subsonic server URL and credentials."
+                : "Enter the server base URL or manifest.json URL.",
             preferredStyle: .alert
         )
         alert.addTextField {
-            $0.placeholder = "Nombre (ej. Mi Addon Lossless)"
+            $0.placeholder = "Name (e.g. My Lossless Addon)"
             $0.text = existing?.name
         }
         alert.addTextField {
-            $0.placeholder = "https://servidor.ejemplo/manifest.json"
+            $0.placeholder = "https://server.example/manifest.json"
             $0.keyboardType = .URL
             $0.autocapitalizationType = .none
             $0.text = existing?.baseURL
         }
         if type == .subsonic {
             alert.addTextField {
-                $0.placeholder = "Usuario"
+                $0.placeholder = "Username"
                 $0.autocapitalizationType = .none
                 $0.text = existing?.username
             }
             alert.addTextField {
-                $0.placeholder = "Contraseña"
+                $0.placeholder = "Password"
                 $0.isSecureTextEntry = true
                 $0.text = existing?.passwordOrToken
             }
         }
 
-        alert.addAction(UIAlertAction(title: "Cancelar", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Guardar y probar", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        alert.addAction(UIAlertAction(title: "Save & Test", style: .default) { [weak self] _ in
             let fields = alert.textFields ?? []
             let name = (fields.count > 0 ? fields[0].text : nil)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let url = (fields.count > 1 ? fields[1].text : nil)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -285,7 +285,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             LibraryStore.shared.upsertExternalSource(cfg)
 
             ExternalSourceService.shared.testConnection(source: cfg) { ok, msg in
-                let result = UIAlertController(title: ok ? "Servidor conectado" : "Guardado con aviso", message: msg, preferredStyle: .alert)
+                let result = UIAlertController(title: ok ? "Server Connected" : "Saved with Warning", message: msg, preferredStyle: .alert)
                 result.addAction(UIAlertAction(title: "OK", style: .default))
                 self?.present(result, animated: true)
             }

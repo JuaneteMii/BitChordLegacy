@@ -18,11 +18,11 @@ final class DownloadManager {
 
     func download(track: Track, completion: @escaping (Bool, String) -> Void) {
         if LibraryStore.shared.localFileURL(for: track.id) != nil {
-            completion(true, "Ya está descargada")
+            completion(true, "Already downloaded")
             return
         }
         guard !activeTrackIDs.contains(track.id) else {
-            completion(false, "Descarga ya en curso")
+            completion(false, "Download already in progress")
             return
         }
         activeTrackIDs.insert(track.id)
@@ -45,11 +45,11 @@ final class DownloadManager {
             // 2. Fallback to YouTube Music high quality
             InnerTubeClient.shared.resolveStream(videoId: track.id, quality: LibraryStore.shared.audioQuality, preferDirectFile: true) { ytStream, _, error in
                 guard let stream = ytStream else {
-                    finish(false, error?.localizedDescription ?? "No se pudo obtener el audio")
+                    finish(false, error?.localizedDescription ?? "Could not resolve audio stream")
                     return
                 }
                 if stream.fileExtension == "m3u8" {
-                    finish(false, "Este tema solo devolvió HLS y no se puede guardar como archivo directo.")
+                    finish(false, "This track only returned HLS and cannot be saved as a single file.")
                     return
                 }
                 self?.downloadStream(stream, for: track, completion: finish)
@@ -70,7 +70,7 @@ final class DownloadManager {
             }
             let code = (response as? HTTPURLResponse)?.statusCode ?? 200
             guard code >= 200, code < 300, let tempURL = tempURL else {
-                completion(false, "Error descargando archivo (HTTP \(code))")
+                completion(false, "Download failed (HTTP \(code))")
                 return
             }
 
@@ -84,9 +84,9 @@ final class DownloadManager {
                 }
                 try FileManager.default.moveItem(at: tempURL, to: destURL)
                 LibraryStore.shared.registerDownload(track: track, fileName: fileName, qualityLabel: stream.qualityLabel)
-                completion(true, "Descargada (\(stream.qualityLabel))")
+                completion(true, "Downloaded (\(stream.qualityLabel))")
             } catch {
-                completion(false, "No se pudo guardar: \(error.localizedDescription)")
+                completion(false, "Could not save file: \(error.localizedDescription)")
             }
         }.resume()
     }

@@ -299,7 +299,7 @@ final class AudioPlayerManager {
         isPlaying = false
         currentTime = 0
         duration = track.durationSeconds
-        activeQualityLabel = "Cargando..."
+        activeQualityLabel = "Loading..."
         activeSourceName = track.source.rawValue
         isLosslessActive = false
         currentArtworkImage = nil
@@ -322,7 +322,7 @@ final class AudioPlayerManager {
                 url: localURL,
                 headers: [:],
                 qualityLabel: "\(label) · Offline",
-                sourceName: "Descarga local",
+                sourceName: "Offline Download",
                 isLossless: label.uppercased().contains("LOSSLESS") || label.uppercased().contains("FLAC"),
                 fileExtension: localURL.pathExtension
             )
@@ -359,7 +359,7 @@ final class AudioPlayerManager {
                 NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
                 NotificationCenter.default.post(
                     name: .playerErrorDidOccur,
-                    object: error?.localizedDescription ?? "No se pudo reproducir la canción."
+                    object: error?.localizedDescription ?? "Could not play this track."
                 )
             }
         }
@@ -397,7 +397,7 @@ final class AudioPlayerManager {
                         NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
                         NotificationCenter.default.post(
                             name: .playerErrorDidOccur,
-                            object: observedItem.error?.localizedDescription ?? "No se pudo reproducir el flujo de audio."
+                            object: observedItem.error?.localizedDescription ?? "Audio playback failed."
                         )
                     }
                 }

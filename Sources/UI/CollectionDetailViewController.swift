@@ -29,14 +29,14 @@ final class CollectionDetailViewController: UIViewController, UITableViewDataSou
         super.viewDidLoad()
         view.backgroundColor = Theme.background
         navigationItem.largeTitleDisplayMode = .never
-        title = collection?.title ?? localPlaylistTitle ?? "Lista"
+        title = collection?.title ?? localPlaylistTitle ?? "Playlist"
 
         setupUI()
         if let col = collection {
             loadRemoteCollection(col)
         } else {
             headerTitleLabel.text = localPlaylistTitle
-            headerSubtitleLabel.text = "\(tracks.count) canciones"
+            headerSubtitleLabel.text = "\(tracks.count) songs"
             if let firstURL = tracks.first?.highResArtworkURL ?? tracks.first?.artworkURL {
                 ImageLoader.shared.load(firstURL) { [weak self] img in
                     if let img = img { self?.headerArtwork.image = img }
@@ -80,7 +80,7 @@ final class CollectionDetailViewController: UIViewController, UITableViewDataSou
 
         let playBtn = UIButton(type: .system)
         playBtn.translatesAutoresizingMaskIntoConstraints = false
-        playBtn.setTitle("  Reproducir", for: .normal)
+        playBtn.setTitle("  Play", for: .normal)
         playBtn.setImage(IconFactory.image(.play, size: 16, color: .white), for: .normal)
         playBtn.tintColor = .white
         playBtn.backgroundColor = Theme.accent
@@ -90,7 +90,7 @@ final class CollectionDetailViewController: UIViewController, UITableViewDataSou
 
         let shuffleBtn = UIButton(type: .system)
         shuffleBtn.translatesAutoresizingMaskIntoConstraints = false
-        shuffleBtn.setTitle("  Aleatorio", for: .normal)
+        shuffleBtn.setTitle("  Shuffle", for: .normal)
         shuffleBtn.setImage(IconFactory.image(.shuffle, size: 16, color: Theme.accent), for: .normal)
         shuffleBtn.tintColor = Theme.accent
         shuffleBtn.backgroundColor = Theme.surface
