@@ -25,6 +25,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         ])
 
         NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .libraryDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(reload), name: .authStateDidChange, object: nil)
     }
 
     @objc private func reload() {
@@ -32,20 +33,24 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     }
 
     func numberOfSections(in tableView: UITableView) -> Int {
-        return 4
+        return 5
     }
 
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         switch section {
-        case 0: return "Calidad de Audio"
-        case 1: return "Servidores y Addons Lossless (estilo BitChord)"
-        case 2: return "Almacenamiento"
+        case 0: return "Cuenta de YouTube Music"
+        case 1: return "Calidad de Audio"
+        case 2: return "Servidores y Addons Lossless (estilo BitChord)"
+        case 3: return "Almacenamiento"
         default: return "Acerca de"
         }
     }
 
     func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        if section == 1 {
+        if section == 0 {
+            return "Iniciar sesión sincroniza tu Inicio y tus Playlists de YouTube Music, y ayuda a evitar bloqueos de reproducción."
+        }
+        if section == 2 {
             return "Añade un servidor Addon compatible con BitChord (manifest.json), un servidor Subsonic/Navidrome o un servidor JSON propio para reproducir FLAC/Lossless antes que YouTube Music."
         }
         return nil
@@ -53,15 +58,45 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
-        case 0: return AudioQualityPreference.allCases.count
-        case 1: return LibraryStore.shared.externalSources.count + 1
-        case 2: return 1
+        case 0: return AuthStore.shared.isSignedIn ? 2 : 1
+        case 1: return AudioQualityPreference.allCases.count
+        case 2: return LibraryStore.shared.externalSources.count + 1
+        case 3: return 1
         default: return 2
         }
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         if indexPath.section == 0 {
+            if !AuthStore.shared.isSignedIn {
+                let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "SignInCell")
+                cell.backgroundColor = Theme.surface
+                cell.textLabel?.text = "Iniciar sesión en YouTube Music"
+                cell.textLabel?.textColor = Theme.accent
+                cell.textLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+                cell.detailTextLabel?.text = "Conecta tu cuenta de Google"
+                cell.detailTextLabel?.textColor = Theme.textSecondary
+                cell.accessoryType = .disclosureIndicator
+                return cell
+            } else if indexPath.row == 0 {
+                let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "AccountCell")
+                cell.backgroundColor = Theme.surface
+                cell.textLabel?.text = "Sesión iniciada en YouTube Music"
+                cell.textLabel?.textColor = Theme.textPrimary
+                cell.detailTextLabel?.text = "Toca para cambiar de cuenta o renovar"
+                cell.detailTextLabel?.textColor = Theme.losslessBadge
+                cell.accessoryType = .disclosureIndicator
+                return cell
+            } else {
+                let cell = UITableViewCell(style: .default, reuseIdentifier: "SignOutCell")
+                cell.backgroundColor = Theme.surface
+                cell.textLabel?.text = "Cerrar sesión"
+                cell.textLabel?.textColor = Theme.accent
+                return cell
+            }
+        }
+
+        if indexPath.section == 1 {
             let pref = AudioQualityPreference.allCases[indexPath.row]
             let cell = UITableViewCell(style: .default, reuseIdentifier: "QualityCell")
             cell.backgroundColor = Theme.surface
@@ -72,7 +107,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             return cell
         }
 
-        if indexPath.section == 1 {
+        if indexPath.section == 2 {
             let sources = LibraryStore.shared.externalSources
             if indexPath.row == sources.count {
                 let cell = UITableViewCell(style: .default, reuseIdentifier: "AddSourceCell")
@@ -99,7 +134,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             return cell
         }
 
-        if indexPath.section == 2 {
+        if indexPath.section == 3 {
             let cell = UITableViewCell(style: .default, reuseIdentifier: "CacheCell")
             cell.backgroundColor = Theme.surface
             cell.textLabel?.text = "Limpiar caché de carátulas"
@@ -114,7 +149,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         cell.detailTextLabel?.textColor = Theme.textSecondary
         if indexPath.row == 0 {
             cell.textLabel?.text = "BitChord Legacy"
-            cell.detailTextLabel?.text = "v1.0.0 (iOS 12+)"
+            cell.detailTextLabel?.text = "v1.1.0 (iOS 12+)"
         } else {
             cell.textLabel?.text = "Sistema actual"
             cell.detailTextLabel?.text = "iOS \(UIDevice.current.systemVersion)"
@@ -126,16 +161,25 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         tableView.deselectRow(at: indexPath, animated: true)
 
         if indexPath.section == 0 {
-            LibraryStore.shared.audioQuality = AudioQualityPreference.allCases[indexPath.row]
-            tableView.reloadSections(IndexSet(integer: 0), with: .none)
+            if !AuthStore.shared.isSignedIn || indexPath.row == 0 {
+                let loginVC = YouTubeLoginViewController()
+                let nav = UINavigationController(rootViewController: loginVC)
+                nav.modalPresentationStyle = .fullScreen
+                present(nav, animated: true)
+            } else {
+                AuthStore.shared.signOut()
+            }
         } else if indexPath.section == 1 {
+            LibraryStore.shared.audioQuality = AudioQualityPreference.allCases[indexPath.row]
+            tableView.reloadSections(IndexSet(integer: 1), with: .none)
+        } else if indexPath.section == 2 {
             let sources = LibraryStore.shared.externalSources
             if indexPath.row == sources.count {
                 presentSourceEditor(existing: nil)
             } else {
                 presentSourceEditor(existing: sources[indexPath.row])
             }
-        } else if indexPath.section == 2 {
+        } else if indexPath.section == 3 {
             ImageLoader.shared.clearCache()
             let alert = UIAlertController(title: "Caché limpiada", message: "Se eliminaron las carátulas en caché.", preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "OK", style: .default))
@@ -144,11 +188,11 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     }
 
     func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
-        return indexPath.section == 1 && indexPath.row < LibraryStore.shared.externalSources.count
+        return indexPath.section == 2 && indexPath.row < LibraryStore.shared.externalSources.count
     }
 
     func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
-        if editingStyle == .delete && indexPath.section == 1 {
+        if editingStyle == .delete && indexPath.section == 2 {
             let src = LibraryStore.shared.externalSources[indexPath.row]
             LibraryStore.shared.deleteExternalSource(id: src.id)
         }

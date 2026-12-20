@@ -17,6 +17,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         setupTable()
         NotificationCenter.default.addObserver(self, selector: #selector(reloadVisible), name: .libraryDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reloadVisible), name: .playerStateDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(loadHome), name: .authStateDidChange, object: nil)
         loadHome()
     }
 

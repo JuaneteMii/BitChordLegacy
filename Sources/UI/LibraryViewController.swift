@@ -2,6 +2,7 @@ import UIKit
 
 final class LibraryViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
     private let tableView = UITableView(frame: .zero, style: .grouped)
+    private var ytPlaylists: [MusicCollection] = []
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -34,6 +35,15 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
 
         NotificationCenter.default.addObserver(self, selector: #selector(reloadData), name: .libraryDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reloadData), name: .downloadsDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(loadAccountLibrary), name: .authStateDidChange, object: nil)
+        loadAccountLibrary()
+    }
+
+    @objc private func loadAccountLibrary() {
+        InnerTubeClient.shared.fetchAccountPlaylists { [weak self] cols in
+            self?.ytPlaylists = cols
+            self?.tableView.reloadData()
+        }
     }
 
     @objc private func reloadData() {
@@ -53,15 +63,31 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     }
 
     func numberOfSections(in tableView: UITableView) -> Int {
-        return 3
+        return ytPlaylists.isEmpty ? 3 : 4
     }
 
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        if !ytPlaylists.isEmpty {
+            switch section {
+            case 0: return "Tu colección"
+            case 1: return "Playlists de YouTube Music"
+            case 2: return "Tus Playlists locales"
+            default: return "Reproducidas recientemente"
+            }
+        }
         switch section {
         case 0: return "Tu colección"
         case 1: return "Tus Playlists"
         default: return "Reproducidas recientemente"
         }
+    }
+
+    private func logicalSection(_ section: Int) -> Int {
+        // 0 = smart, 1 = ytPlaylists, 2 = localPlaylists, 3 = recent
+        if ytPlaylists.isEmpty {
+            return section == 0 ? 0 : section + 1
+        }
+        return section
     }
 
     func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
@@ -72,15 +98,17 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        switch section {
+        switch logicalSection(section) {
         case 0: return 2
-        case 1: return max(1, LibraryStore.shared.playlists.count)
+        case 1: return ytPlaylists.count
+        case 2: return max(1, LibraryStore.shared.playlists.count)
         default: return LibraryStore.shared.recentlyPlayed.count
         }
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        if indexPath.section == 0 {
+        let sec = logicalSection(indexPath.section)
+        if sec == 0 {
             let cell = UITableViewCell(style: .value1, reuseIdentifier: "SmartCell")
             cell.backgroundColor = Theme.surface
             cell.textLabel?.textColor = Theme.textPrimary
@@ -100,7 +128,19 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
             return cell
         }
 
-        if indexPath.section == 1 {
+        if sec == 1 {
+            let col = ytPlaylists[indexPath.row]
+            let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "YTPlaylistCell")
+            cell.backgroundColor = Theme.surface
+            cell.textLabel?.text = col.title
+            cell.textLabel?.textColor = Theme.textPrimary
+            cell.detailTextLabel?.text = col.subtitle
+            cell.detailTextLabel?.textColor = Theme.textSecondary
+            cell.accessoryType = .disclosureIndicator
+            return cell
+        }
+
+        if sec == 2 {
             let playlists = LibraryStore.shared.playlists
             if playlists.isEmpty {
                 let cell = UITableViewCell(style: .default, reuseIdentifier: "EmptyPlaylist")
@@ -131,12 +171,13 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     }
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        return indexPath.section == 2 ? 64 : 52
+        return logicalSection(indexPath.section) == 3 ? 64 : 52
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        if indexPath.section == 0 {
+        let sec = logicalSection(indexPath.section)
+        if sec == 0 {
             if indexPath.row == 0 {
                 let vc = CollectionDetailViewController(title: "Favoritos", tracks: LibraryStore.shared.favorites)
                 navigationController?.pushViewController(vc, animated: true)
@@ -145,7 +186,11 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
                 let vc = CollectionDetailViewController(title: "Descargas Offline", tracks: downloadedTracks)
                 navigationController?.pushViewController(vc, animated: true)
             }
-        } else if indexPath.section == 1 {
+        } else if sec == 1 {
+            let col = ytPlaylists[indexPath.row]
+            let vc = CollectionDetailViewController(collection: col)
+            navigationController?.pushViewController(vc, animated: true)
+        } else if sec == 2 {
             let playlists = LibraryStore.shared.playlists
             guard indexPath.row < playlists.count else { return }
             let pl = playlists[indexPath.row]
@@ -158,11 +203,11 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     }
 
     func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
-        return indexPath.section == 1 && !LibraryStore.shared.playlists.isEmpty
+        return logicalSection(indexPath.section) == 2 && !LibraryStore.shared.playlists.isEmpty
     }
 
     func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
-        if editingStyle == .delete && indexPath.section == 1 {
+        if editingStyle == .delete && logicalSection(indexPath.section) == 2 {
             let pl = LibraryStore.shared.playlists[indexPath.row]
             LibraryStore.shared.deletePlaylist(id: pl.id)
         }

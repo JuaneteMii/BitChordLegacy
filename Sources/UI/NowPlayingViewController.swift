@@ -1,6 +1,8 @@
+import AVKit
 import MediaPlayer
 import UIKit
 
+/// Apple Music / BitChord-inspired full-screen Now Playing view controller (100% UIKit, iOS 12.0+).
 final class NowPlayingViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
     private enum OverlayMode {
         case artwork
@@ -15,35 +17,56 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     private var activeLyricIndex: Int = -1
     private var imageTask: URLSessionDataTask?
 
+    // Ambient Apple Music blurred background
     private let backdropImageView = UIImageView()
     private let backdropBlur = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
-    private let dismissButton = UIButton(type: .system)
-    private let sourceHeaderLabel = UILabel()
-    private let moreButton = UIButton(type: .system)
+    private let vignetteLayer = CAGradientLayer()
 
+    // Top grabber & compact header (visible in Lyrics / Queue modes)
+    private let grabberPill = UIView()
+    private let compactHeader = UIView()
+    private let compactArtwork = UIImageView()
+    private let compactTitle = UILabel()
+    private let compactArtist = UILabel()
+    private let compactMoreButton = UIButton(type: .system)
+
+    // Main artwork stage
     private let artworkContainer = UIView()
     private let artworkImageView = UIImageView()
+
+    // Queue controls bar (Shuffle / Repeat pills, Apple Music style)
+    private let queueHeaderBar = UIView()
+    private let queueTitleLabel = UILabel()
+    private let shufflePill = UIButton(type: .system)
+    private let repeatPill = UIButton(type: .system)
+
+    // Lyrics / Queue table
     private let overlayTableView = UITableView(frame: .zero, style: .plain)
     private let emptyOverlayLabel = UILabel()
 
+    // Track info row (Apple Music layout)
+    private let trackInfoStack = UIView()
     private let titleLabel = UILabel()
     private let artistLabel = UILabel()
-    private let qualityBadge = UILabel()
     private let favoriteButton = UIButton(type: .system)
+    private let moreCircleButton = UIButton(type: .system)
 
-    private let progressSlider = UISlider()
+    // Apple Music slim scrubber + centered quality pill
+    private let progressSlider = SlimScrubberSlider()
     private let elapsedLabel = UILabel()
+    private let qualityPill = UILabel()
     private let remainingLabel = UILabel()
 
+    // Transport controls
     private let prevButton = UIButton(type: .system)
     private let playPauseButton = UIButton(type: .system)
     private let nextButton = UIButton(type: .system)
-    private let shuffleButton = UIButton(type: .system)
-    private let repeatButton = UIButton(type: .system)
     private let loadingSpinner = UIActivityIndicatorView(style: .whiteLarge)
 
+    // Volume + bottom bar (Lyrics / AirPlay / Queue)
     private let volumeView = MPVolumeView()
     private let lyricsToggleButton = UIButton(type: .system)
+    private let routePickerContainer = UIView()
     private let queueToggleButton = UIButton(type: .system)
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
@@ -54,60 +77,129 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         super.viewDidLoad()
         view.backgroundColor = Theme.background
         setupUI()
+        setupSwipeToDismiss()
         observePlayer()
         refreshPlayerState()
         refreshTime()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        vignetteLayer.frame = view.bounds
     }
 
     deinit {
         NotificationCenter.default.removeObserver(self)
     }
 
+    private func setupSwipeToDismiss() {
+        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(handleDismiss))
+        swipe.direction = .down
+        view.addGestureRecognizer(swipe)
+    }
+
     private func setupUI() {
+        // 1. Dynamic ambient backdrop
         backdropImageView.translatesAutoresizingMaskIntoConstraints = false
         backdropImageView.contentMode = .scaleAspectFill
         backdropImageView.clipsToBounds = true
-        backdropImageView.alpha = 0.55
+        backdropImageView.transform = CGAffineTransform(scaleX: 1.45, y: 1.45)
 
         backdropBlur.translatesAutoresizingMaskIntoConstraints = false
 
+        vignetteLayer.colors = [
+            UIColor(white: 0.0, alpha: 0.25).cgColor,
+            UIColor(white: 0.0, alpha: 0.45).cgColor,
+            UIColor(white: 0.0, alpha: 0.72).cgColor
+        ]
+        vignetteLayer.locations = [0.0, 0.55, 1.0]
+
         view.addSubview(backdropImageView)
         view.addSubview(backdropBlur)
+        view.layer.addSublayer(vignetteLayer)
 
-        dismissButton.translatesAutoresizingMaskIntoConstraints = false
-        dismissButton.setImage(IconFactory.image(.chevronDown, size: 24, color: .white), for: .normal)
-        dismissButton.tintColor = .white
-        dismissButton.addTarget(self, action: #selector(handleDismiss), for: .touchUpInside)
+        // 2. Top Apple Music grabber pill
+        grabberPill.translatesAutoresizingMaskIntoConstraints = false
+        grabberPill.backgroundColor = UIColor(white: 1.0, alpha: 0.35)
+        grabberPill.layer.cornerRadius = 2.5
+        let grabTap = UITapGestureRecognizer(target: self, action: #selector(handleDismiss))
+        grabberPill.isUserInteractionEnabled = true
+        grabberPill.addGestureRecognizer(grabTap)
 
-        sourceHeaderLabel.translatesAutoresizingMaskIntoConstraints = false
-        sourceHeaderLabel.font = UIFont.systemFont(ofSize: 12, weight: .semibold)
-        sourceHeaderLabel.textColor = Theme.textSecondary
-        sourceHeaderLabel.textAlignment = .center
+        // 3. Compact header for Lyrics / Queue modes
+        compactHeader.translatesAutoresizingMaskIntoConstraints = false
+        compactHeader.isHidden = true
 
-        moreButton.translatesAutoresizingMaskIntoConstraints = false
-        moreButton.setImage(IconFactory.image(.more, size: 22, color: .white), for: .normal)
-        moreButton.tintColor = .white
-        moreButton.addTarget(self, action: #selector(handleMore), for: .touchUpInside)
+        compactArtwork.translatesAutoresizingMaskIntoConstraints = false
+        compactArtwork.contentMode = .scaleAspectFill
+        compactArtwork.clipsToBounds = true
+        compactArtwork.layer.cornerRadius = 8
+        compactArtwork.backgroundColor = Theme.surface
 
+        compactTitle.translatesAutoresizingMaskIntoConstraints = false
+        compactTitle.font = UIFont.systemFont(ofSize: 16, weight: .bold)
+        compactTitle.textColor = .white
+
+        compactArtist.translatesAutoresizingMaskIntoConstraints = false
+        compactArtist.font = UIFont.systemFont(ofSize: 14, weight: .regular)
+        compactArtist.textColor = UIColor(white: 1.0, alpha: 0.72)
+
+        compactMoreButton.translatesAutoresizingMaskIntoConstraints = false
+        compactMoreButton.setImage(IconFactory.image(.more, size: 18, color: .white), for: .normal)
+        compactMoreButton.tintColor = .white
+        compactMoreButton.backgroundColor = UIColor(white: 1.0, alpha: 0.14)
+        compactMoreButton.layer.cornerRadius = 15
+        compactMoreButton.addTarget(self, action: #selector(handleMore), for: .touchUpInside)
+
+        compactHeader.addSubview(compactArtwork)
+        compactHeader.addSubview(compactTitle)
+        compactHeader.addSubview(compactArtist)
+        compactHeader.addSubview(compactMoreButton)
+
+        // 4. Main Artwork stage
         artworkContainer.translatesAutoresizingMaskIntoConstraints = false
         artworkContainer.layer.shadowColor = UIColor.black.cgColor
         artworkContainer.layer.shadowOpacity = 0.55
-        artworkContainer.layer.shadowRadius = 22
-        artworkContainer.layer.shadowOffset = CGSize(width: 0, height: 12)
+        artworkContainer.layer.shadowRadius = 26
+        artworkContainer.layer.shadowOffset = CGSize(width: 0, height: 14)
 
         artworkImageView.translatesAutoresizingMaskIntoConstraints = false
         artworkImageView.contentMode = .scaleAspectFill
         artworkImageView.clipsToBounds = true
-        artworkImageView.layer.cornerRadius = 16
+        artworkImageView.layer.cornerRadius = 12
         artworkImageView.backgroundColor = Theme.surface
         artworkImageView.image = IconFactory.image(.musicNote, size: 64, color: Theme.textTertiary)
         artworkImageView.tintColor = Theme.textTertiary
         artworkContainer.addSubview(artworkImageView)
 
+        // 5. Queue Header Bar (Apple Music Shuffle & Repeat pills)
+        queueHeaderBar.translatesAutoresizingMaskIntoConstraints = false
+        queueHeaderBar.isHidden = true
+
+        queueTitleLabel.translatesAutoresizingMaskIntoConstraints = false
+        queueTitleLabel.text = "A continuación"
+        queueTitleLabel.font = UIFont.systemFont(ofSize: 16, weight: .bold)
+        queueTitleLabel.textColor = .white
+
+        shufflePill.translatesAutoresizingMaskIntoConstraints = false
+        shufflePill.setImage(IconFactory.image(.shuffle, size: 18, color: .white), for: .normal)
+        shufflePill.layer.cornerRadius = 10
+        shufflePill.addTarget(self, action: #selector(handleShuffle), for: .touchUpInside)
+
+        repeatPill.translatesAutoresizingMaskIntoConstraints = false
+        repeatPill.setImage(IconFactory.image(.repeatMode, size: 18, color: .white), for: .normal)
+        repeatPill.layer.cornerRadius = 10
+        repeatPill.addTarget(self, action: #selector(handleRepeat), for: .touchUpInside)
+
+        queueHeaderBar.addSubview(queueTitleLabel)
+        queueHeaderBar.addSubview(shufflePill)
+        queueHeaderBar.addSubview(repeatPill)
+
+        // 6. Lyrics / Queue Table
         overlayTableView.translatesAutoresizingMaskIntoConstraints = false
-        overlayTableView.backgroundColor = UIColor(white: 0.0, alpha: 0.35)
-        overlayTableView.layer.cornerRadius = 16
-        overlayTableView.separatorColor = Theme.separator
+        overlayTableView.backgroundColor = .clear
+        overlayTableView.separatorStyle = .none
+        overlayTableView.showsVerticalScrollIndicator = false
         overlayTableView.dataSource = self
         overlayTableView.delegate = self
         overlayTableView.register(TrackTableViewCell.self, forCellReuseIdentifier: TrackTableViewCell.reuseId)
@@ -116,61 +208,75 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         overlayTableView.tableFooterView = UIView()
 
         emptyOverlayLabel.translatesAutoresizingMaskIntoConstraints = false
-        emptyOverlayLabel.font = UIFont.systemFont(ofSize: 15, weight: .medium)
-        emptyOverlayLabel.textColor = Theme.textSecondary
+        emptyOverlayLabel.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        emptyOverlayLabel.textColor = UIColor(white: 1.0, alpha: 0.65)
         emptyOverlayLabel.textAlignment = .center
         emptyOverlayLabel.numberOfLines = 0
         emptyOverlayLabel.isHidden = true
 
+        // 7. Track Info Row
+        trackInfoStack.translatesAutoresizingMaskIntoConstraints = false
+
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
-        titleLabel.font = UIFont.systemFont(ofSize: 21, weight: .bold)
+        titleLabel.font = UIFont.systemFont(ofSize: 22, weight: .bold)
         titleLabel.textColor = .white
 
         artistLabel.translatesAutoresizingMaskIntoConstraints = false
-        artistLabel.font = UIFont.systemFont(ofSize: 16, weight: .medium)
-        artistLabel.textColor = Theme.textSecondary
-
-        qualityBadge.translatesAutoresizingMaskIntoConstraints = false
-        qualityBadge.font = UIFont.systemFont(ofSize: 10, weight: .bold)
-        qualityBadge.textColor = Theme.textPrimary
-        qualityBadge.backgroundColor = UIColor(white: 1.0, alpha: 0.14)
-        qualityBadge.layer.cornerRadius = 5
-        qualityBadge.layer.masksToBounds = true
-        qualityBadge.textAlignment = .center
+        artistLabel.font = UIFont.systemFont(ofSize: 18, weight: .regular)
+        artistLabel.textColor = UIColor(white: 1.0, alpha: 0.72)
 
         favoriteButton.translatesAutoresizingMaskIntoConstraints = false
-        favoriteButton.tintColor = Theme.accent
+        favoriteButton.tintColor = .white
+        favoriteButton.backgroundColor = UIColor(white: 1.0, alpha: 0.14)
+        favoriteButton.layer.cornerRadius = 15
         favoriteButton.addTarget(self, action: #selector(handleFavorite), for: .touchUpInside)
 
+        moreCircleButton.translatesAutoresizingMaskIntoConstraints = false
+        moreCircleButton.setImage(IconFactory.image(.more, size: 18, color: .white), for: .normal)
+        moreCircleButton.tintColor = .white
+        moreCircleButton.backgroundColor = UIColor(white: 1.0, alpha: 0.14)
+        moreCircleButton.layer.cornerRadius = 15
+        moreCircleButton.addTarget(self, action: #selector(handleMore), for: .touchUpInside)
+
+        trackInfoStack.addSubview(titleLabel)
+        trackInfoStack.addSubview(artistLabel)
+        trackInfoStack.addSubview(favoriteButton)
+        trackInfoStack.addSubview(moreCircleButton)
+
+        // 8. Slim Apple Music Scrubber + Timestamps + Centered Lossless/AAC Pill
         progressSlider.translatesAutoresizingMaskIntoConstraints = false
-        progressSlider.minimumTrackTintColor = .white
-        progressSlider.maximumTrackTintColor = UIColor(white: 1.0, alpha: 0.25)
-        progressSlider.thumbTintColor = .white
+        progressSlider.minimumTrackTintColor = UIColor(white: 1.0, alpha: 0.85)
+        progressSlider.maximumTrackTintColor = UIColor(white: 1.0, alpha: 0.24)
         progressSlider.addTarget(self, action: #selector(sliderTouchDown), for: .touchDown)
         progressSlider.addTarget(self, action: #selector(sliderValueChanged), for: .valueChanged)
         progressSlider.addTarget(self, action: #selector(sliderTouchUp), for: [.touchUpInside, .touchUpOutside, .touchCancel])
 
         elapsedLabel.translatesAutoresizingMaskIntoConstraints = false
-        elapsedLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-        elapsedLabel.textColor = Theme.textSecondary
+        elapsedLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        elapsedLabel.textColor = UIColor(white: 1.0, alpha: 0.65)
         elapsedLabel.text = "0:00"
 
+        qualityPill.translatesAutoresizingMaskIntoConstraints = false
+        qualityPill.font = UIFont.systemFont(ofSize: 10, weight: .bold)
+        qualityPill.textColor = UIColor(white: 1.0, alpha: 0.90)
+        qualityPill.backgroundColor = UIColor(white: 1.0, alpha: 0.14)
+        qualityPill.layer.cornerRadius = 5
+        qualityPill.layer.masksToBounds = true
+        qualityPill.textAlignment = .center
+
         remainingLabel.translatesAutoresizingMaskIntoConstraints = false
-        remainingLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-        remainingLabel.textColor = Theme.textSecondary
+        remainingLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
+        remainingLabel.textColor = UIColor(white: 1.0, alpha: 0.65)
         remainingLabel.text = "-0:00"
 
-        shuffleButton.translatesAutoresizingMaskIntoConstraints = false
-        shuffleButton.setImage(IconFactory.image(.shuffle, size: 22, color: .white), for: .normal)
-        shuffleButton.addTarget(self, action: #selector(handleShuffle), for: .touchUpInside)
-
+        // 9. Transport Controls (Apple Music big bold centered buttons)
         prevButton.translatesAutoresizingMaskIntoConstraints = false
-        prevButton.setImage(IconFactory.image(.previous, size: 32, color: .white), for: .normal)
+        prevButton.setImage(IconFactory.image(.previous, size: 36, color: .white), for: .normal)
         prevButton.tintColor = .white
         prevButton.addTarget(self, action: #selector(handlePrev), for: .touchUpInside)
 
         playPauseButton.translatesAutoresizingMaskIntoConstraints = false
-        playPauseButton.setImage(IconFactory.image(.play, size: 46, color: .white), for: .normal)
+        playPauseButton.setImage(IconFactory.image(.play, size: 50, color: .white), for: .normal)
         playPauseButton.tintColor = .white
         playPauseButton.addTarget(self, action: #selector(handlePlayPause), for: .touchUpInside)
 
@@ -178,46 +284,55 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         loadingSpinner.hidesWhenStopped = true
 
         nextButton.translatesAutoresizingMaskIntoConstraints = false
-        nextButton.setImage(IconFactory.image(.next, size: 32, color: .white), for: .normal)
+        nextButton.setImage(IconFactory.image(.next, size: 36, color: .white), for: .normal)
         nextButton.tintColor = .white
         nextButton.addTarget(self, action: #selector(handleNext), for: .touchUpInside)
 
-        repeatButton.translatesAutoresizingMaskIntoConstraints = false
-        repeatButton.setImage(IconFactory.image(.repeatMode, size: 22, color: .white), for: .normal)
-        repeatButton.addTarget(self, action: #selector(handleRepeat), for: .touchUpInside)
+        let transportStack = UIStackView(arrangedSubviews: [prevButton, playPauseButton, nextButton])
+        transportStack.translatesAutoresizingMaskIntoConstraints = false
+        transportStack.axis = .horizontal
+        transportStack.distribution = .equalCentering
+        transportStack.alignment = .center
 
+        // 10. Volume + Bottom Apple Music Bar (Lyrics · AirPlay · Queue)
         volumeView.translatesAutoresizingMaskIntoConstraints = false
-        volumeView.tintColor = .white
+        volumeView.tintColor = UIColor(white: 1.0, alpha: 0.85)
+        volumeView.showsRouteButton = false
 
         lyricsToggleButton.translatesAutoresizingMaskIntoConstraints = false
         lyricsToggleButton.setImage(IconFactory.image(.lyrics, size: 22, color: .white), for: .normal)
-        lyricsToggleButton.setTitle(" Letras", for: .normal)
-        lyricsToggleButton.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
-        lyricsToggleButton.tintColor = Theme.textSecondary
+        lyricsToggleButton.tintColor = UIColor(white: 1.0, alpha: 0.65)
+        lyricsToggleButton.layer.cornerRadius = 8
         lyricsToggleButton.addTarget(self, action: #selector(handleToggleLyrics), for: .touchUpInside)
+
+        routePickerContainer.translatesAutoresizingMaskIntoConstraints = false
+        let routePicker = AVRoutePickerView()
+        routePicker.translatesAutoresizingMaskIntoConstraints = false
+        routePicker.tintColor = UIColor(white: 1.0, alpha: 0.72)
+        routePicker.activeTintColor = Theme.accent
+        routePickerContainer.addSubview(routePicker)
+        NSLayoutConstraint.activate([
+            routePicker.centerXAnchor.constraint(equalTo: routePickerContainer.centerXAnchor),
+            routePicker.centerYAnchor.constraint(equalTo: routePickerContainer.centerYAnchor),
+            routePicker.widthAnchor.constraint(equalToConstant: 32),
+            routePicker.heightAnchor.constraint(equalToConstant: 32)
+        ])
 
         queueToggleButton.translatesAutoresizingMaskIntoConstraints = false
         queueToggleButton.setImage(IconFactory.image(.queue, size: 22, color: .white), for: .normal)
-        queueToggleButton.setTitle(" Cola", for: .normal)
-        queueToggleButton.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
-        queueToggleButton.tintColor = Theme.textSecondary
+        queueToggleButton.tintColor = UIColor(white: 1.0, alpha: 0.65)
+        queueToggleButton.layer.cornerRadius = 8
         queueToggleButton.addTarget(self, action: #selector(handleToggleQueue), for: .touchUpInside)
 
-        let controlsStack = UIStackView(arrangedSubviews: [shuffleButton, prevButton, playPauseButton, nextButton, repeatButton])
-        controlsStack.translatesAutoresizingMaskIntoConstraints = false
-        controlsStack.axis = .horizontal
-        controlsStack.distribution = .equalSpacing
-        controlsStack.alignment = .center
+        let bottomBar = UIStackView(arrangedSubviews: [lyricsToggleButton, routePickerContainer, queueToggleButton])
+        bottomBar.translatesAutoresizingMaskIntoConstraints = false
+        bottomBar.axis = .horizontal
+        bottomBar.distribution = .equalSpacing
+        bottomBar.alignment = .center
 
-        let bottomStack = UIStackView(arrangedSubviews: [lyricsToggleButton, queueToggleButton])
-        bottomStack.translatesAutoresizingMaskIntoConstraints = false
-        bottomStack.axis = .horizontal
-        bottomStack.distribution = .fillEqually
-        bottomStack.spacing = 16
-
-        for v in [dismissButton, sourceHeaderLabel, moreButton, artworkContainer, overlayTableView, emptyOverlayLabel,
-                  titleLabel, artistLabel, qualityBadge, favoriteButton, progressSlider, elapsedLabel, remainingLabel,
-                  controlsStack, loadingSpinner, volumeView, bottomStack] as [UIView] {
+        for v in [grabberPill, compactHeader, artworkContainer, queueHeaderBar, overlayTableView, emptyOverlayLabel,
+                  trackInfoStack, progressSlider, elapsedLabel, qualityPill, remainingLabel,
+                  transportStack, loadingSpinner, volumeView, bottomBar] as [UIView] {
             view.addSubview(v)
         }
 
@@ -233,86 +348,144 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             backdropBlur.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             backdropBlur.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
-            dismissButton.topAnchor.constraint(equalTo: safe.topAnchor, constant: 8),
-            dismissButton.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 16),
-            dismissButton.widthAnchor.constraint(equalToConstant: 36),
-            dismissButton.heightAnchor.constraint(equalToConstant: 36),
+            grabberPill.topAnchor.constraint(equalTo: safe.topAnchor, constant: 8),
+            grabberPill.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            grabberPill.widthAnchor.constraint(equalToConstant: 38),
+            grabberPill.heightAnchor.constraint(equalToConstant: 5),
 
-            moreButton.topAnchor.constraint(equalTo: safe.topAnchor, constant: 8),
-            moreButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -16),
-            moreButton.widthAnchor.constraint(equalToConstant: 36),
-            moreButton.heightAnchor.constraint(equalToConstant: 36),
+            // Compact header
+            compactHeader.topAnchor.constraint(equalTo: grabberPill.bottomAnchor, constant: 12),
+            compactHeader.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 24),
+            compactHeader.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -24),
+            compactHeader.heightAnchor.constraint(equalToConstant: 52),
 
-            sourceHeaderLabel.centerYAnchor.constraint(equalTo: dismissButton.centerYAnchor),
-            sourceHeaderLabel.leadingAnchor.constraint(equalTo: dismissButton.trailingAnchor, constant: 8),
-            sourceHeaderLabel.trailingAnchor.constraint(equalTo: moreButton.leadingAnchor, constant: -8),
+            compactArtwork.leadingAnchor.constraint(equalTo: compactHeader.leadingAnchor),
+            compactArtwork.centerYAnchor.constraint(equalTo: compactHeader.centerYAnchor),
+            compactArtwork.widthAnchor.constraint(equalToConstant: 48),
+            compactArtwork.heightAnchor.constraint(equalToConstant: 48),
 
-            artworkContainer.topAnchor.constraint(equalTo: dismissButton.bottomAnchor, constant: 16),
+            compactMoreButton.trailingAnchor.constraint(equalTo: compactHeader.trailingAnchor),
+            compactMoreButton.centerYAnchor.constraint(equalTo: compactHeader.centerYAnchor),
+            compactMoreButton.widthAnchor.constraint(equalToConstant: 30),
+            compactMoreButton.heightAnchor.constraint(equalToConstant: 30),
+
+            compactTitle.leadingAnchor.constraint(equalTo: compactArtwork.trailingAnchor, constant: 12),
+            compactTitle.trailingAnchor.constraint(equalTo: compactMoreButton.leadingAnchor, constant: -10),
+            compactTitle.topAnchor.constraint(equalTo: compactHeader.topAnchor, constant: 6),
+
+            compactArtist.leadingAnchor.constraint(equalTo: compactTitle.leadingAnchor),
+            compactArtist.trailingAnchor.constraint(equalTo: compactTitle.trailingAnchor),
+            compactArtist.topAnchor.constraint(equalTo: compactTitle.bottomAnchor, constant: 2),
+
+            // Main artwork
+            artworkContainer.topAnchor.constraint(equalTo: grabberPill.bottomAnchor, constant: 26),
             artworkContainer.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            artworkContainer.widthAnchor.constraint(lessThanOrEqualTo: safe.widthAnchor, constant: -48),
+            artworkContainer.widthAnchor.constraint(lessThanOrEqualTo: safe.widthAnchor, constant: -52),
             artworkContainer.heightAnchor.constraint(equalTo: artworkContainer.widthAnchor),
-            artworkContainer.heightAnchor.constraint(lessThanOrEqualTo: safe.heightAnchor, multiplier: 0.42),
+            artworkContainer.heightAnchor.constraint(lessThanOrEqualTo: safe.heightAnchor, multiplier: 0.43),
 
             artworkImageView.topAnchor.constraint(equalTo: artworkContainer.topAnchor),
             artworkImageView.bottomAnchor.constraint(equalTo: artworkContainer.bottomAnchor),
             artworkImageView.leadingAnchor.constraint(equalTo: artworkContainer.leadingAnchor),
             artworkImageView.trailingAnchor.constraint(equalTo: artworkContainer.trailingAnchor),
 
-            overlayTableView.topAnchor.constraint(equalTo: dismissButton.bottomAnchor, constant: 12),
+            // Queue header
+            queueHeaderBar.topAnchor.constraint(equalTo: compactHeader.bottomAnchor, constant: 12),
+            queueHeaderBar.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 24),
+            queueHeaderBar.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -24),
+            queueHeaderBar.heightAnchor.constraint(equalToConstant: 36),
+
+            queueTitleLabel.leadingAnchor.constraint(equalTo: queueHeaderBar.leadingAnchor),
+            queueTitleLabel.centerYAnchor.constraint(equalTo: queueHeaderBar.centerYAnchor),
+
+            repeatPill.trailingAnchor.constraint(equalTo: queueHeaderBar.trailingAnchor),
+            repeatPill.centerYAnchor.constraint(equalTo: queueHeaderBar.centerYAnchor),
+            repeatPill.widthAnchor.constraint(equalToConstant: 44),
+            repeatPill.heightAnchor.constraint(equalToConstant: 32),
+
+            shufflePill.trailingAnchor.constraint(equalTo: repeatPill.leadingAnchor, constant: -8),
+            shufflePill.centerYAnchor.constraint(equalTo: queueHeaderBar.centerYAnchor),
+            shufflePill.widthAnchor.constraint(equalToConstant: 44),
+            shufflePill.heightAnchor.constraint(equalToConstant: 32),
+
+            // Overlay Table
+            overlayTableView.topAnchor.constraint(equalTo: queueHeaderBar.bottomAnchor, constant: 8),
             overlayTableView.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 16),
             overlayTableView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -16),
-            overlayTableView.bottomAnchor.constraint(equalTo: titleLabel.topAnchor, constant: -14),
+            overlayTableView.bottomAnchor.constraint(equalTo: progressSlider.topAnchor, constant: -14),
 
             emptyOverlayLabel.centerXAnchor.constraint(equalTo: overlayTableView.centerXAnchor),
             emptyOverlayLabel.centerYAnchor.constraint(equalTo: overlayTableView.centerYAnchor),
             emptyOverlayLabel.leadingAnchor.constraint(equalTo: overlayTableView.leadingAnchor, constant: 24),
             emptyOverlayLabel.trailingAnchor.constraint(equalTo: overlayTableView.trailingAnchor, constant: -24),
 
-            favoriteButton.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -24),
-            favoriteButton.topAnchor.constraint(greaterThanOrEqualTo: artworkContainer.bottomAnchor, constant: 18),
-            favoriteButton.widthAnchor.constraint(equalToConstant: 36),
-            favoriteButton.heightAnchor.constraint(equalToConstant: 36),
+            // Track Info Row
+            trackInfoStack.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 26),
+            trackInfoStack.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -26),
+            trackInfoStack.bottomAnchor.constraint(equalTo: progressSlider.topAnchor, constant: -18),
+            trackInfoStack.heightAnchor.constraint(equalToConstant: 52),
 
-            titleLabel.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 24),
+            moreCircleButton.trailingAnchor.constraint(equalTo: trackInfoStack.trailingAnchor),
+            moreCircleButton.centerYAnchor.constraint(equalTo: trackInfoStack.centerYAnchor),
+            moreCircleButton.widthAnchor.constraint(equalToConstant: 30),
+            moreCircleButton.heightAnchor.constraint(equalToConstant: 30),
+
+            favoriteButton.trailingAnchor.constraint(equalTo: moreCircleButton.leadingAnchor, constant: -10),
+            favoriteButton.centerYAnchor.constraint(equalTo: trackInfoStack.centerYAnchor),
+            favoriteButton.widthAnchor.constraint(equalToConstant: 30),
+            favoriteButton.heightAnchor.constraint(equalToConstant: 30),
+
+            titleLabel.leadingAnchor.constraint(equalTo: trackInfoStack.leadingAnchor),
             titleLabel.trailingAnchor.constraint(equalTo: favoriteButton.leadingAnchor, constant: -12),
-            titleLabel.centerYAnchor.constraint(equalTo: favoriteButton.centerYAnchor, constant: -8),
+            titleLabel.topAnchor.constraint(equalTo: trackInfoStack.topAnchor, constant: 2),
 
             artistLabel.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
             artistLabel.trailingAnchor.constraint(equalTo: titleLabel.trailingAnchor),
-            artistLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
+            artistLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 2),
 
-            qualityBadge.leadingAnchor.constraint(equalTo: titleLabel.leadingAnchor),
-            qualityBadge.topAnchor.constraint(equalTo: artistLabel.bottomAnchor, constant: 8),
-            qualityBadge.heightAnchor.constraint(equalToConstant: 20),
+            // Scrubber + Quality Pill
+            progressSlider.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 26),
+            progressSlider.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -26),
+            progressSlider.bottomAnchor.constraint(equalTo: elapsedLabel.topAnchor, constant: -6),
+            progressSlider.heightAnchor.constraint(equalToConstant: 24),
 
-            progressSlider.topAnchor.constraint(equalTo: qualityBadge.bottomAnchor, constant: 14),
-            progressSlider.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 24),
-            progressSlider.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -24),
-
-            elapsedLabel.topAnchor.constraint(equalTo: progressSlider.bottomAnchor, constant: 4),
             elapsedLabel.leadingAnchor.constraint(equalTo: progressSlider.leadingAnchor),
+            elapsedLabel.bottomAnchor.constraint(equalTo: transportStack.topAnchor, constant: -22),
 
-            remainingLabel.topAnchor.constraint(equalTo: progressSlider.bottomAnchor, constant: 4),
+            qualityPill.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            qualityPill.centerYAnchor.constraint(equalTo: elapsedLabel.centerYAnchor),
+            qualityPill.heightAnchor.constraint(equalToConstant: 18),
+
             remainingLabel.trailingAnchor.constraint(equalTo: progressSlider.trailingAnchor),
+            remainingLabel.centerYAnchor.constraint(equalTo: elapsedLabel.centerYAnchor),
 
-            controlsStack.topAnchor.constraint(equalTo: elapsedLabel.bottomAnchor, constant: 16),
-            controlsStack.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 28),
-            controlsStack.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -28),
-            controlsStack.heightAnchor.constraint(equalToConstant: 56),
+            // Transport controls
+            transportStack.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 54),
+            transportStack.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -54),
+            transportStack.bottomAnchor.constraint(equalTo: volumeView.topAnchor, constant: -22),
+            transportStack.heightAnchor.constraint(equalToConstant: 56),
 
             loadingSpinner.centerXAnchor.constraint(equalTo: playPauseButton.centerXAnchor),
             loadingSpinner.centerYAnchor.constraint(equalTo: playPauseButton.centerYAnchor),
 
-            volumeView.topAnchor.constraint(equalTo: controlsStack.bottomAnchor, constant: 18),
-            volumeView.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 24),
-            volumeView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -24),
-            volumeView.heightAnchor.constraint(equalToConstant: 32),
+            // Volume
+            volumeView.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 26),
+            volumeView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -26),
+            volumeView.bottomAnchor.constraint(equalTo: bottomBar.topAnchor, constant: -14),
+            volumeView.heightAnchor.constraint(equalToConstant: 28),
 
-            bottomStack.topAnchor.constraint(equalTo: volumeView.bottomAnchor, constant: 10),
-            bottomStack.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 24),
-            bottomStack.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -24),
-            bottomStack.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -14),
-            bottomStack.heightAnchor.constraint(equalToConstant: 36)
+            // Bottom Apple Music Bar
+            bottomBar.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 52),
+            bottomBar.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -52),
+            bottomBar.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -14),
+            bottomBar.heightAnchor.constraint(equalToConstant: 40),
+
+            lyricsToggleButton.widthAnchor.constraint(equalToConstant: 40),
+            lyricsToggleButton.heightAnchor.constraint(equalToConstant: 36),
+            routePickerContainer.widthAnchor.constraint(equalToConstant: 40),
+            routePickerContainer.heightAnchor.constraint(equalToConstant: 36),
+            queueToggleButton.widthAnchor.constraint(equalToConstant: 40),
+            queueToggleButton.heightAnchor.constraint(equalToConstant: 36)
         ])
     }
 
@@ -328,14 +501,16 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
 
         titleLabel.text = track.title
         artistLabel.text = track.artist
-        sourceHeaderLabel.text = pm.activeSourceName.uppercased()
+        compactTitle.text = track.title
+        compactArtist.text = track.artist
 
-        let badgeText = pm.activeQualityLabel.isEmpty ? "YOUTUBE MUSIC" : "  \(pm.activeQualityLabel.uppercased())  "
-        qualityBadge.text = badgeText
-        qualityBadge.textColor = pm.isLosslessActive ? Theme.losslessBadge : Theme.textPrimary
+        let badge = pm.activeQualityLabel.isEmpty ? "AAC" : pm.activeQualityLabel.uppercased()
+        qualityPill.text = "  \(badge)  "
+        qualityPill.textColor = pm.isLosslessActive ? Theme.losslessBadge : UIColor(white: 1.0, alpha: 0.90)
 
         let isFav = LibraryStore.shared.isFavorite(track)
-        favoriteButton.setImage(IconFactory.image(isFav ? .heartFilled : .heart, size: 24, color: Theme.accent), for: .normal)
+        favoriteButton.setImage(IconFactory.image(isFav ? .heartFilled : .heart, size: 16, color: isFav ? Theme.accent : .white), for: .normal)
+        favoriteButton.tintColor = isFav ? Theme.accent : .white
 
         if pm.isLoading {
             playPauseButton.isHidden = true
@@ -343,19 +518,26 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         } else {
             loadingSpinner.stopAnimating()
             playPauseButton.isHidden = false
-            playPauseButton.setImage(IconFactory.image(pm.isPlaying ? .pause : .play, size: 46, color: .white), for: .normal)
+            playPauseButton.setImage(IconFactory.image(pm.isPlaying ? .pause : .play, size: 50, color: .white), for: .normal)
         }
 
-        shuffleButton.tintColor = pm.isShuffleEnabled ? Theme.accent : Theme.textSecondary
-        switch pm.repeatMode {
-        case .off: repeatButton.tintColor = Theme.textSecondary
-        case .all: repeatButton.tintColor = Theme.accent
-        case .one: repeatButton.tintColor = Theme.losslessBadge
-        }
+        shufflePill.backgroundColor = pm.isShuffleEnabled ? UIColor.white : UIColor(white: 1.0, alpha: 0.14)
+        shufflePill.tintColor = pm.isShuffleEnabled ? .black : .white
 
-        UIView.animate(withDuration: 0.25) {
-            self.artworkContainer.transform = pm.isPlaying ? .identity : CGAffineTransform(scaleX: 0.90, y: 0.90)
-        }
+        repeatPill.backgroundColor = (pm.repeatMode != .off) ? UIColor.white : UIColor(white: 1.0, alpha: 0.14)
+        repeatPill.tintColor = (pm.repeatMode == .one) ? Theme.accent : (pm.repeatMode == .all ? .black : .white)
+
+        // Apple Music spring scale on artwork
+        UIView.animate(
+            withDuration: 0.45,
+            delay: 0,
+            usingSpringWithDamping: 0.76,
+            initialSpringVelocity: 0.4,
+            options: [.allowUserInteraction],
+            animations: {
+                self.artworkContainer.transform = pm.isPlaying ? .identity : CGAffineTransform(scaleX: 0.80, y: 0.80)
+            }
+        )
 
         if lastTrackId != track.id {
             lastTrackId = track.id
@@ -363,10 +545,12 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             activeLyricIndex = -1
             imageTask?.cancel()
             imageTask = ImageLoader.shared.load(track.highResArtworkURL ?? track.artworkURL) { [weak self] img in
-                if let img = img {
-                    self?.artworkImageView.image = img
-                    self?.backdropImageView.image = img
-                }
+                guard let self = self, let img = img else { return }
+                self.artworkImageView.image = img
+                self.compactArtwork.image = img
+                UIView.transition(with: self.backdropImageView, duration: 0.5, options: .transitionCrossDissolve, animations: {
+                    self.backdropImageView.image = img
+                })
             }
             LyricsService.shared.fetchLyrics(for: track) { [weak self] res in
                 self?.lyricsResult = res
@@ -411,10 +595,18 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     }
 
     private func updateOverlayVisibility() {
-        artworkContainer.isHidden = (mode != .artwork)
-        overlayTableView.isHidden = (mode == .artwork)
-        lyricsToggleButton.tintColor = (mode == .lyrics) ? Theme.accent : Theme.textSecondary
-        queueToggleButton.tintColor = (mode == .queue) ? Theme.accent : Theme.textSecondary
+        let showingOverlay = (mode != .artwork)
+        artworkContainer.isHidden = showingOverlay
+        trackInfoStack.isHidden = showingOverlay
+        compactHeader.isHidden = !showingOverlay
+        queueHeaderBar.isHidden = (mode != .queue)
+        overlayTableView.isHidden = !showingOverlay
+
+        lyricsToggleButton.backgroundColor = (mode == .lyrics) ? UIColor.white : .clear
+        lyricsToggleButton.tintColor = (mode == .lyrics) ? .black : UIColor(white: 1.0, alpha: 0.72)
+
+        queueToggleButton.backgroundColor = (mode == .queue) ? UIColor.white : .clear
+        queueToggleButton.tintColor = (mode == .queue) ? .black : UIColor(white: 1.0, alpha: 0.72)
 
         if mode == .lyrics {
             let empty = (lyricsResult?.lines.isEmpty ?? true)
@@ -478,7 +670,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         AudioPlayerManager.shared.seek(to: TimeInterval(progressSlider.value))
     }
 
-    // MARK: - UITableViewDataSource / Delegate (Lyrics & Queue)
+    // MARK: - UITableViewDataSource / Delegate
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch mode {
@@ -497,9 +689,9 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 let isCurrent = (indexPath.row == activeLyricIndex)
                 cell.textLabel?.text = line.text
                 cell.textLabel?.numberOfLines = 0
-                cell.textLabel?.textAlignment = .center
-                cell.textLabel?.font = UIFont.systemFont(ofSize: isCurrent ? 21 : 17, weight: isCurrent ? .bold : .medium)
-                cell.textLabel?.textColor = isCurrent ? .white : UIColor(white: 1.0, alpha: 0.45)
+                cell.textLabel?.textAlignment = .left
+                cell.textLabel?.font = UIFont.systemFont(ofSize: isCurrent ? 26 : 22, weight: .bold)
+                cell.textLabel?.textColor = isCurrent ? .white : UIColor(white: 1.0, alpha: 0.36)
             }
             return cell
         }
@@ -525,5 +717,28 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         } else if mode == .lyrics, let time = lyricsResult?.lines[indexPath.row].time {
             AudioPlayerManager.shared.seek(to: time)
         }
+    }
+}
+
+/// Apple Music-style thin pill scrubber without a bulky circular thumb.
+private final class SlimScrubberSlider: UISlider {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        let tinyThumb = UIGraphicsImageRenderer(size: CGSize(width: 8, height: 8)).image { ctx in
+            UIColor.white.setFill()
+            UIBezierPath(ovalIn: CGRect(x: 0, y: 0, width: 8, height: 8)).fill()
+        }
+        setThumbImage(tinyThumb, for: .normal)
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+    }
+
+    override func trackRect(forBounds bounds: CGRect) -> CGRect {
+        var r = super.trackRect(forBounds: bounds)
+        r.size.height = 5
+        r.origin.y = (bounds.height - 5) / 2
+        return r
     }
 }

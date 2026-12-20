@@ -24,7 +24,9 @@ final class AudioPlayerManager {
     private let player = AVPlayer()
     private var timeObserver: Any?
     private var endObserver: NSObjectProtocol?
+    private var itemStatusObservation: NSKeyValueObservation?
     private var currentResolutionToken = UUID()
+    private var currentProfileIndex: Int = 0
     private var currentArtworkImage: UIImage?
 
     private(set) var queue: [Track] = []
@@ -336,31 +338,42 @@ final class AudioPlayerManager {
                 return
             }
 
-            // 3. Fallback to YouTube Music high quality
-            InnerTubeClient.shared.resolveStream(videoId: track.id, quality: LibraryStore.shared.audioQuality) { [weak self] ytStream, error in
-                guard let self = self, self.currentResolutionToken == token else { return }
-                if let stream = ytStream {
-                    self.beginPlayback(stream: stream, for: track, token: token)
-                } else {
-                    self.isLoading = false
-                    self.activeQualityLabel = "Error"
-                    NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
-                    NotificationCenter.default.post(
-                        name: .playerErrorDidOccur,
-                        object: error?.localizedDescription ?? "No se pudo reproducir la canción."
-                    )
-                }
+            // 3. Fallback to YouTube Music high quality (with automatic client retry if AVPlayer rejects a URL)
+            self.resolveYouTubeAndPlay(track: track, token: token, startProfileIndex: 0)
+        }
+    }
+
+    private func resolveYouTubeAndPlay(track: Track, token: UUID, startProfileIndex: Int) {
+        InnerTubeClient.shared.resolveStream(
+            videoId: track.id,
+            quality: LibraryStore.shared.audioQuality,
+            startProfileIndex: startProfileIndex
+        ) { [weak self] ytStream, usedIndex, error in
+            guard let self = self, self.currentResolutionToken == token else { return }
+            if let stream = ytStream {
+                self.currentProfileIndex = usedIndex
+                self.beginPlayback(stream: stream, for: track, token: token, canRetryYouTube: true)
+            } else {
+                self.isLoading = false
+                self.activeQualityLabel = "Error"
+                NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
+                NotificationCenter.default.post(
+                    name: .playerErrorDidOccur,
+                    object: error?.localizedDescription ?? "No se pudo reproducir la canción."
+                )
             }
         }
     }
 
-    private func beginPlayback(stream: ResolvedStream, for track: Track, token: UUID) {
+    private func beginPlayback(stream: ResolvedStream, for track: Track, token: UUID, canRetryYouTube: Bool = false) {
         guard currentResolutionToken == token else { return }
 
         if let endObs = endObserver {
             NotificationCenter.default.removeObserver(endObs)
             endObserver = nil
         }
+        itemStatusObservation?.invalidate()
+        itemStatusObservation = nil
 
         let asset: AVURLAsset
         if !stream.headers.isEmpty && !stream.url.isFileURL {
@@ -370,6 +383,27 @@ final class AudioPlayerManager {
         }
 
         let item = AVPlayerItem(asset: asset)
+
+        itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] observedItem, _ in
+            guard let self = self, self.currentResolutionToken == token else { return }
+            if observedItem.status == .failed {
+                DispatchQueue.main.async {
+                    if canRetryYouTube {
+                        self.resolveYouTubeAndPlay(track: track, token: token, startProfileIndex: self.currentProfileIndex + 1)
+                    } else {
+                        self.isLoading = false
+                        self.isPlaying = false
+                        self.activeQualityLabel = "Error"
+                        NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
+                        NotificationCenter.default.post(
+                            name: .playerErrorDidOccur,
+                            object: observedItem.error?.localizedDescription ?? "No se pudo reproducir el flujo de audio."
+                        )
+                    }
+                }
+            }
+        }
+
         player.replaceCurrentItem(with: item)
 
         endObserver = NotificationCenter.default.addObserver(

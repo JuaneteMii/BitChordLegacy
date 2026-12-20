@@ -43,7 +43,7 @@ final class DownloadManager {
                 return
             }
             // 2. Fallback to YouTube Music high quality
-            InnerTubeClient.shared.resolveStream(videoId: track.id, quality: LibraryStore.shared.audioQuality) { ytStream, error in
+            InnerTubeClient.shared.resolveStream(videoId: track.id, quality: LibraryStore.shared.audioQuality) { ytStream, _, error in
                 guard let stream = ytStream else {
                     finish(false, error?.localizedDescription ?? "No se pudo obtener el audio")
                     return
