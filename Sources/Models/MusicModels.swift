@@ -86,6 +86,7 @@ struct ResolvedStream {
     let isLossless: Bool
     let fileExtension: String
     let durationSeconds: TimeInterval?
+    let contentLength: Int64?
 
     init(
         url: URL,
@@ -94,7 +95,8 @@ struct ResolvedStream {
         sourceName: String,
         isLossless: Bool,
         fileExtension: String,
-        durationSeconds: TimeInterval? = nil
+        durationSeconds: TimeInterval? = nil,
+        contentLength: Int64? = nil
     ) {
         self.url = url
         self.headers = headers
@@ -103,6 +105,7 @@ struct ResolvedStream {
         self.isLossless = isLossless
         self.fileExtension = fileExtension
         self.durationSeconds = durationSeconds
+        self.contentLength = contentLength
     }
 }
 

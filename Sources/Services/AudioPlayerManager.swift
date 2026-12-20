@@ -463,7 +463,36 @@ final class AudioPlayerManager {
             guard let self = self, self.currentResolutionToken == token else { return }
             if let stream = ytStream {
                 self.currentProfileIndex = usedIndex
-                self.beginPlayback(stream: stream, for: track, token: token, canRetryYouTube: true)
+                // On iOS 12-14, YouTube's googlevideo CDN resets single TCP connections at ~1 MB (~1 min of audio).
+                // Download YouTube M4A via fast 512 KB Range chunks into StreamCache so it NEVER cuts off at 1 minute!
+                if !stream.url.isFileURL && stream.fileExtension == "m4a" && stream.url.host?.contains("googlevideo.com") == true {
+                    StreamCacheManager.shared.fetchToLocalFile(
+                        trackId: track.id,
+                        streamURL: stream.url,
+                        headers: stream.headers,
+                        expectedContentLength: stream.contentLength
+                    ) { [weak self] localFile in
+                        guard let self = self, self.currentResolutionToken == token else { return }
+                        if let localFile = localFile {
+                            let localStream = ResolvedStream(
+                                url: localFile,
+                                headers: [:],
+                                qualityLabel: stream.qualityLabel,
+                                sourceName: stream.sourceName,
+                                isLossless: stream.isLossless,
+                                fileExtension: "m4a",
+                                durationSeconds: stream.durationSeconds,
+                                contentLength: stream.contentLength
+                            )
+                            self.beginPlayback(stream: localStream, for: track, token: token, canRetryYouTube: false)
+                        } else {
+                            // Fallback to direct remote URL if cache write failed
+                            self.beginPlayback(stream: stream, for: track, token: token, canRetryYouTube: true)
+                        }
+                    }
+                } else {
+                    self.beginPlayback(stream: stream, for: track, token: token, canRetryYouTube: true)
+                }
             } else {
                 self.isLoading = false
                 self.activeQualityLabel = "Error"

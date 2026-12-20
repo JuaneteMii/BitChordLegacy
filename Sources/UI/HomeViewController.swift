@@ -709,7 +709,10 @@ private final class SquareArtworkCardCell: UICollectionViewCell {
 
     func configure(title: String, subtitle: String, artworkURL: URL?) {
         titleLabel.text = title
+        titleLabel.textColor = Theme.textPrimary
         subtitleLabel.text = subtitle
+        subtitleLabel.textColor = Theme.textSecondary
+        imageView.backgroundColor = Theme.surface
         imageView.image = IconFactory.image(.musicNote, size: 28, color: Theme.textTertiary)
         task = ImageLoader.shared.load(artworkURL) { [weak self] img in
             if let img = img { self?.imageView.image = img }

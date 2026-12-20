@@ -98,6 +98,10 @@ final class TrackTableViewCell: UITableViewCell {
         self.onMoreTap = onMore
         titleLabel.text = track.title
         titleLabel.textColor = isActive ? Theme.accent : Theme.textPrimary
+        subtitleLabel.textColor = Theme.textSecondary
+        durationLabel.textColor = Theme.textTertiary
+        artworkView.backgroundColor = Theme.surface
+        selectedBackgroundView?.backgroundColor = Theme.elevated
 
         var subParts: [String] = [track.artist]
         if LibraryStore.shared.localFileURL(for: track.id) != nil {

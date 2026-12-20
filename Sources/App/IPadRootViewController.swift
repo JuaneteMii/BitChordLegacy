@@ -14,7 +14,7 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
     private var ytPlaylists: [MusicCollection] = []
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
-        return .lightContent
+        return Theme.isLight ? .default : .lightContent
     }
 
     override func viewDidLoad() {
@@ -29,6 +29,7 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
         ]
 
         setupLayout()
+        applyTheme()
         showTab(index: 0)
         observeNotifications()
         loadSidebarPlaylists()
@@ -121,6 +122,13 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
         contentContainer.backgroundColor = Theme.background
         sidebarView.backgroundColor = Theme.isLight ? UIColor(red: 0.95, green: 0.95, blue: 0.97, alpha: 1.0) : UIColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 1.0)
         dividerView.backgroundColor = Theme.separator
+        for nav in navControllers {
+            nav.navigationBar.barStyle = Theme.isLight ? .default : .black
+            nav.navigationBar.barTintColor = Theme.background
+            nav.navigationBar.titleTextAttributes = [.foregroundColor: Theme.textPrimary]
+            nav.navigationBar.largeTitleTextAttributes = [.foregroundColor: Theme.textPrimary]
+        }
+        setNeedsStatusBarAppearanceUpdate()
         sidebarTableView.reloadData()
     }
 
@@ -173,9 +181,9 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
 
     func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
         if let header = view as? UITableViewHeaderFooterView {
-            header.contentView.backgroundColor = UIColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 1.0)
+            header.contentView.backgroundColor = Theme.isLight ? UIColor(red: 0.95, green: 0.95, blue: 0.97, alpha: 1.0) : UIColor(red: 0.07, green: 0.07, blue: 0.09, alpha: 1.0)
             header.textLabel?.font = UIFont.systemFont(ofSize: 11, weight: .bold)
-            header.textLabel?.textColor = Theme.textTertiary
+            header.textLabel?.textColor = Theme.textSecondary
         }
     }
 

@@ -4,7 +4,7 @@ final class MainTabBarController: UITabBarController {
     private let miniPlayer = MiniPlayerBar()
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
-        return .lightContent
+        return Theme.isLight ? .default : .lightContent
     }
 
     override func viewDidLoad() {
@@ -30,6 +30,7 @@ final class MainTabBarController: UITabBarController {
                 nav.navigationBar.largeTitleTextAttributes = [.foregroundColor: Theme.textPrimary]
             }
         }
+        setNeedsStatusBarAppearanceUpdate()
     }
 
     @objc private func updateTabTitles() {

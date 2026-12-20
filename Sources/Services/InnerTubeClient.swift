@@ -615,8 +615,8 @@ final class InnerTubeClient {
         }
 
         let sorted = m4aStreams.sorted { a, b in
-            let ba = (a["bitrate"] as? Int) ?? 0
-            let bb = (b["bitrate"] as? Int) ?? 0
+            let ba = max((a["bitrate"] as? Int) ?? 0, (a["averageBitrate"] as? Int) ?? 0)
+            let bb = max((b["bitrate"] as? Int) ?? 0, (b["averageBitrate"] as? Int) ?? 0)
             return ba > bb
         }
 
@@ -625,7 +625,7 @@ final class InnerTubeClient {
             return nil
         }
 
-        let bitrate = (fmt["bitrate"] as? Int) ?? 128000
+        let bitrate = max((fmt["bitrate"] as? Int) ?? 0, (fmt["averageBitrate"] as? Int) ?? 128000)
         let kbps = max(48, bitrate / 1000)
         let label = kbps >= 200 ? "HIGH · \(kbps) kbps AAC" : "AAC · \(kbps) kbps"
 
@@ -633,6 +633,7 @@ final class InnerTubeClient {
         if let msStr = fmt["approxDurationMs"] as? String, let ms = Double(msStr), ms > 1000 {
             trueDuration = ms / 1000.0
         }
+        let contentLen = (fmt["contentLength"] as? String).flatMap { Int64($0) }
 
         return ResolvedStream(
             url: url,
@@ -641,7 +642,8 @@ final class InnerTubeClient {
             sourceName: "YouTube Music",
             isLossless: false,
             fileExtension: "m4a",
-            durationSeconds: trueDuration
+            durationSeconds: trueDuration,
+            contentLength: contentLen
         )
     }
 
