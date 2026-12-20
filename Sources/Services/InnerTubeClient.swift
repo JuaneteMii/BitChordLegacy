@@ -638,6 +638,18 @@ final class InnerTubeClient {
             trueDuration = ms / 1000.0
         }
         let contentLen = (fmt["contentLength"] as? String).flatMap { Int64($0) }
+        var initRangeTuple: (Int64, Int64)?
+        if let ir = fmt["initRange"] as? [String: Any],
+           let s = (ir["start"] as? String).flatMap({ Int64($0) }),
+           let e = (ir["end"] as? String).flatMap({ Int64($0) }), e > s {
+            initRangeTuple = (s, e)
+        }
+        var indexRangeTuple: (Int64, Int64)?
+        if let xr = fmt["indexRange"] as? [String: Any],
+           let s = (xr["start"] as? String).flatMap({ Int64($0) }),
+           let e = (xr["end"] as? String).flatMap({ Int64($0) }), e > s {
+            indexRangeTuple = (s, e)
+        }
 
         return ResolvedStream(
             url: url,
@@ -647,7 +659,9 @@ final class InnerTubeClient {
             isLossless: false,
             fileExtension: "m4a",
             durationSeconds: trueDuration,
-            contentLength: contentLen
+            contentLength: contentLen,
+            initRange: initRangeTuple,
+            indexRange: indexRangeTuple
         )
     }
 

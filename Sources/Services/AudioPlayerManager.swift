@@ -26,7 +26,7 @@ final class AudioPlayerManager {
     private var endObserver: NSObjectProtocol?
     private var stallObserver: NSObjectProtocol?
     private var itemStatusObservation: NSKeyValueObservation?
-    private var activeResourceLoader: ChunkedAudioResourceLoader?
+    private var activeHLSLoader: YouTubeHLSResourceLoader?
     private var currentResolutionToken = UUID()
     private var currentProfileIndex: Int = 0
     private var currentArtworkImage: UIImage?
@@ -262,11 +262,7 @@ final class AudioPlayerManager {
     func play() {
         guard currentTrack != nil else { return }
         configureAudioSession()
-        if activeResourceLoader != nil {
-            player.playImmediately(atRate: 1.0)
-        } else {
-            player.play()
-        }
+        player.play()
         isPlaying = true
         updateNowPlayingInfo()
         NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
@@ -545,26 +541,27 @@ final class AudioPlayerManager {
         }
         itemStatusObservation?.invalidate()
         itemStatusObservation = nil
-        activeResourceLoader?.cancelAll()
-        activeResourceLoader = nil
+        activeHLSLoader?.cancelAll()
+        activeHLSLoader = nil
 
         let asset: AVURLAsset
-        var usesChunkedProxy = false
         let isYouTubeFMP4 = !stream.url.isFileURL && stream.fileExtension == "m4a" && stream.url.host?.contains("googlevideo.com") == true
         if isYouTubeFMP4 {
             if #available(iOS 15.0, *) {
-                // iOS 15+ AVPlayer natively reconnects googlevideo.com Range requests with instant startup
+                // iOS 15+ AVPlayer natively reconnects googlevideo.com with instant startup
                 if !stream.headers.isEmpty {
                     asset = AVURLAsset(url: stream.url, options: ["AVURLAssetHTTPHeaderFieldsKey": stream.headers])
                 } else {
                     asset = AVURLAsset(url: stream.url)
                 }
-            } else {
-                // iOS 12-14: serve YouTube fMP4 via 128 KB chunked Range requests so AVPlayer never cuts off at ~1 minute
-                let loader = ChunkedAudioResourceLoader(realURL: stream.url, headers: stream.headers, contentLength: stream.contentLength)
-                activeResourceLoader = loader
-                usesChunkedProxy = true
+            } else if let initRange = stream.initRange, let indexRange = stream.indexRange {
+                // iOS 12-14: convert YouTube fMP4 DASH into a native Apple fMP4 HLS (.m3u8) playlist via its 300-byte sidx box!
+                // CoreMedia downloads only the first 10s segment (~150 KB) and starts playing immediately with zero 1-min cutoff.
+                let loader = YouTubeHLSResourceLoader(realURL: stream.url, initRange: initRange, indexRange: indexRange)
+                activeHLSLoader = loader
                 asset = loader.makeAsset()
+            } else {
+                asset = AVURLAsset(url: stream.url)
             }
         } else if !stream.headers.isEmpty && !stream.url.isFileURL {
             asset = AVURLAsset(url: stream.url, options: ["AVURLAssetHTTPHeaderFieldsKey": stream.headers])
@@ -573,8 +570,8 @@ final class AudioPlayerManager {
         }
 
         let item = AVPlayerItem(asset: asset)
-        // Limit forward buffer to 4 seconds so iOS 12 starts playing immediately instead of downloading the whole song
-        item.preferredForwardBufferDuration = 4.0
+        // Buffer only ~5 seconds ahead so iOS 12 HLS starts playing after the very first 10s segment!
+        item.preferredForwardBufferDuration = 5.0
 
         itemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] observedItem, _ in
             guard let self = self, self.currentResolutionToken == token else { return }
@@ -637,14 +634,8 @@ final class AudioPlayerManager {
         }
 
         configureAudioSession()
-        // On iOS 12-14 with custom resource loader, automaticallyWaitsToMinimizeStalling = true makes AVPlayer wait
-        // until the entire song finishes downloading; disabling it lets audio start after the first 128 KB!
-        player.automaticallyWaitsToMinimizeStalling = !usesChunkedProxy
-        if usesChunkedProxy {
-            player.playImmediately(atRate: 1.0)
-        } else {
-            player.play()
-        }
+        player.automaticallyWaitsToMinimizeStalling = true
+        player.play()
         isLoading = false
         isPlaying = true
         activeQualityLabel = stream.qualityLabel
