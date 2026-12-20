@@ -3,6 +3,7 @@ import Foundation
 extension Notification.Name {
     static let libraryDidChange = Notification.Name("BitChordLegacy.libraryDidChange")
     static let downloadsDidChange = Notification.Name("BitChordLegacy.downloadsDidChange")
+    static let languageDidChange = Notification.Name("BitChordLegacy.languageDidChange")
 }
 
 struct DownloadedTrackRecord: Codable, Equatable {
@@ -22,6 +23,9 @@ final class LibraryStore {
         var downloads: [DownloadedTrackRecord]
         var externalSources: [ExternalSourceConfig]
         var audioQuality: AudioQualityPreference
+        var jioSaavnEnabled: Bool?
+        var appLanguage: AppLanguage?
+        var originalAudioTrackIDs: [String]?
     }
 
     private let stateFileURL: URL
@@ -36,6 +40,18 @@ final class LibraryStore {
     var audioQuality: AudioQualityPreference = .max {
         didSet { save() }
     }
+    var jioSaavnEnabled: Bool = true {
+        didSet { save() }
+    }
+    var appLanguage: AppLanguage = .system {
+        didSet {
+            save()
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .languageDidChange, object: nil)
+            }
+        }
+    }
+    private(set) var originalAudioTrackIDs = Set<String>()
 
     private init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
@@ -58,6 +74,9 @@ final class LibraryStore {
         downloads = state.downloads.filter { FileManager.default.fileExists(atPath: downloadsDirectoryURL.appendingPathComponent($0.fileName).path) }
         externalSources = state.externalSources
         audioQuality = state.audioQuality
+        jioSaavnEnabled = state.jioSaavnEnabled ?? true
+        appLanguage = state.appLanguage ?? .system
+        originalAudioTrackIDs = Set(state.originalAudioTrackIDs ?? [])
     }
 
     private func save() {
@@ -67,7 +86,10 @@ final class LibraryStore {
             playlists: playlists,
             downloads: downloads,
             externalSources: externalSources,
-            audioQuality: audioQuality
+            audioQuality: audioQuality,
+            jioSaavnEnabled: jioSaavnEnabled,
+            appLanguage: appLanguage,
+            originalAudioTrackIDs: Array(originalAudioTrackIDs)
         )
         ioQueue.async { [stateFileURL] in
             if let data = try? JSONEncoder().encode(state) {
@@ -192,6 +214,21 @@ final class LibraryStore {
     func toggleExternalSource(id: String, enabled: Bool) {
         guard let idx = externalSources.firstIndex(where: { $0.id == id }) else { return }
         externalSources[idx].isEnabled = enabled
+        save()
+    }
+
+    // MARK: - Per-Track Original YouTube Audio Override
+
+    func prefersOriginalAudio(for trackId: String) -> Bool {
+        return originalAudioTrackIDs.contains(trackId)
+    }
+
+    func setPrefersOriginalAudio(_ preferOriginal: Bool, for trackId: String) {
+        if preferOriginal {
+            originalAudioTrackIDs.insert(trackId)
+        } else {
+            originalAudioTrackIDs.remove(trackId)
+        }
         save()
     }
 }

@@ -50,10 +50,10 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     private let favoriteButton = UIButton(type: .system)
     private let moreCircleButton = UIButton(type: .system)
 
-    // Apple Music slim scrubber + centered quality pill
+    // Apple Music slim scrubber + tappable centered quality/source pill
     private let progressSlider = SlimScrubberSlider()
     private let elapsedLabel = UILabel()
-    private let qualityPill = UILabel()
+    private let qualityPillButton = UIButton(type: .system)
     private let remainingLabel = UILabel()
 
     // Transport controls
@@ -170,7 +170,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         queueHeaderBar.isHidden = true
 
         queueTitleLabel.translatesAutoresizingMaskIntoConstraints = false
-        queueTitleLabel.text = "Playing Next"
+        queueTitleLabel.text = L10n.t("Playing Next", "A continuación")
         queueTitleLabel.font = UIFont.systemFont(ofSize: 16, weight: .bold)
         queueTitleLabel.textColor = .white
 
@@ -249,13 +249,14 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         elapsedLabel.textColor = UIColor(white: 1.0, alpha: 0.65)
         elapsedLabel.text = "0:00"
 
-        qualityPill.translatesAutoresizingMaskIntoConstraints = false
-        qualityPill.font = UIFont.systemFont(ofSize: 10, weight: .bold)
-        qualityPill.textColor = UIColor(white: 1.0, alpha: 0.90)
-        qualityPill.backgroundColor = UIColor(white: 1.0, alpha: 0.14)
-        qualityPill.layer.cornerRadius = 5
-        qualityPill.layer.masksToBounds = true
-        qualityPill.textAlignment = .center
+        qualityPillButton.translatesAutoresizingMaskIntoConstraints = false
+        qualityPillButton.titleLabel?.font = UIFont.systemFont(ofSize: 10, weight: .bold)
+        qualityPillButton.setTitleColor(UIColor(white: 1.0, alpha: 0.92), for: .normal)
+        qualityPillButton.backgroundColor = UIColor(white: 1.0, alpha: 0.14)
+        qualityPillButton.layer.cornerRadius = 6
+        qualityPillButton.layer.masksToBounds = true
+        qualityPillButton.contentEdgeInsets = UIEdgeInsets(top: 2, left: 8, bottom: 2, right: 8)
+        qualityPillButton.addTarget(self, action: #selector(handleQualityPillTap), for: .touchUpInside)
 
         remainingLabel.translatesAutoresizingMaskIntoConstraints = false
         remainingLabel.font = UIFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold)
@@ -324,7 +325,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         bottomBar.alignment = .center
 
         for v in [grabberPill, compactHeader, artworkContainer, queueHeaderBar, overlayTableView, emptyOverlayLabel,
-                  trackInfoStack, progressSlider, elapsedLabel, qualityPill, remainingLabel,
+                  trackInfoStack, progressSlider, elapsedLabel, qualityPillButton, remainingLabel,
                   transportStack, loadingSpinner, volumeView, bottomBar] as [UIView] {
             view.addSubview(v)
         }
@@ -440,9 +441,9 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             elapsedLabel.leadingAnchor.constraint(equalTo: progressSlider.leadingAnchor),
             elapsedLabel.bottomAnchor.constraint(equalTo: transportStack.topAnchor, constant: -22),
 
-            qualityPill.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
-            qualityPill.centerYAnchor.constraint(equalTo: elapsedLabel.centerYAnchor),
-            qualityPill.heightAnchor.constraint(equalToConstant: 18),
+            qualityPillButton.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
+            qualityPillButton.centerYAnchor.constraint(equalTo: elapsedLabel.centerYAnchor),
+            qualityPillButton.heightAnchor.constraint(equalToConstant: 20),
 
             remainingLabel.trailingAnchor.constraint(equalTo: progressSlider.trailingAnchor),
             remainingLabel.centerYAnchor.constraint(equalTo: elapsedLabel.centerYAnchor),
@@ -493,8 +494,9 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         compactArtist.text = track.artist
 
         let badge = pm.activeQualityLabel.isEmpty ? "AAC" : pm.activeQualityLabel.uppercased()
-        qualityPill.text = "  \(badge)  "
-        qualityPill.textColor = pm.isLosslessActive ? Theme.losslessBadge : UIColor(white: 1.0, alpha: 0.90)
+        qualityPillButton.setTitle(badge, for: .normal)
+        let pillColor = pm.isLosslessActive || pm.isUsingExternalAudio ? Theme.losslessBadge : UIColor(white: 1.0, alpha: 0.92)
+        qualityPillButton.setTitleColor(pillColor, for: .normal)
 
         let isFav = LibraryStore.shared.isFavorite(track)
         favoriteButton.setImage(IconFactory.image(isFav ? .heartFilled : .heart, size: 16, color: isFav ? Theme.accent : .white), for: .normal)
@@ -580,27 +582,76 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         }
     }
 
+    private func animateBounce(_ button: UIView, scale: CGFloat = 0.84) {
+        UIView.animate(withDuration: 0.10, animations: {
+            button.transform = CGAffineTransform(scaleX: scale, y: scale)
+        }) { _ in
+            UIView.animate(
+                withDuration: 0.35,
+                delay: 0,
+                usingSpringWithDamping: 0.55,
+                initialSpringVelocity: 0.8,
+                options: [.allowUserInteraction],
+                animations: {
+                    button.transform = .identity
+                }
+            )
+        }
+    }
+
     private func updateOverlayVisibility() {
         let showingOverlay = (mode != .artwork)
-        artworkContainer.isHidden = showingOverlay
-        trackInfoStack.isHidden = showingOverlay
-        compactHeader.isHidden = !showingOverlay
-        queueHeaderBar.isHidden = (mode != .queue)
-        overlayTableView.isHidden = !showingOverlay
+        let showQueueHeader = (mode == .queue)
 
-        lyricsToggleButton.backgroundColor = (mode == .lyrics) ? UIColor.white : .clear
-        lyricsToggleButton.tintColor = (mode == .lyrics) ? .black : UIColor(white: 1.0, alpha: 0.72)
+        if showingOverlay {
+            overlayTableView.isHidden = false
+            compactHeader.isHidden = false
+            queueHeaderBar.isHidden = !showQueueHeader
+            overlayTableView.alpha = 0
+            compactHeader.alpha = 0
+            queueHeaderBar.alpha = 0
+        } else {
+            artworkContainer.isHidden = false
+            trackInfoStack.isHidden = false
+            artworkContainer.alpha = 0
+            trackInfoStack.alpha = 0
+        }
 
-        queueToggleButton.backgroundColor = (mode == .queue) ? UIColor.white : .clear
-        queueToggleButton.tintColor = (mode == .queue) ? .black : UIColor(white: 1.0, alpha: 0.72)
+        UIView.animate(
+            withDuration: 0.30,
+            delay: 0,
+            usingSpringWithDamping: 0.88,
+            initialSpringVelocity: 0.3,
+            options: [.allowUserInteraction],
+            animations: {
+                self.artworkContainer.alpha = showingOverlay ? 0 : 1
+                self.trackInfoStack.alpha = showingOverlay ? 0 : 1
+                self.overlayTableView.alpha = showingOverlay ? 1 : 0
+                self.compactHeader.alpha = showingOverlay ? 1 : 0
+                self.queueHeaderBar.alpha = showQueueHeader ? 1 : 0
+
+                self.lyricsToggleButton.backgroundColor = (self.mode == .lyrics) ? UIColor.white : .clear
+                self.lyricsToggleButton.tintColor = (self.mode == .lyrics) ? .black : UIColor(white: 1.0, alpha: 0.72)
+
+                self.queueToggleButton.backgroundColor = (self.mode == .queue) ? UIColor.white : .clear
+                self.queueToggleButton.tintColor = (self.mode == .queue) ? .black : UIColor(white: 1.0, alpha: 0.72)
+            },
+            completion: { _ in
+                self.artworkContainer.isHidden = showingOverlay
+                self.trackInfoStack.isHidden = showingOverlay
+                self.compactHeader.isHidden = !showingOverlay
+                self.queueHeaderBar.isHidden = !showQueueHeader
+                self.overlayTableView.isHidden = !showingOverlay
+            }
+        )
 
         if mode == .lyrics {
             let empty = (lyricsResult?.lines.isEmpty ?? true)
             emptyOverlayLabel.isHidden = !empty
-            emptyOverlayLabel.text = "No lyrics found for this song."
+            emptyOverlayLabel.text = L10n.t("No lyrics found for this song.", "No se encontraron letras para esta canción.")
         } else if mode == .queue {
             emptyOverlayLabel.isHidden = !AudioPlayerManager.shared.queue.isEmpty
-            emptyOverlayLabel.text = "Queue is empty."
+            emptyOverlayLabel.text = L10n.t("Queue is empty.", "La cola está vacía.")
         } else {
             emptyOverlayLabel.isHidden = true
         }
@@ -615,35 +666,97 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     // MARK: - Actions
 
     @objc private func handleDismiss() { dismiss(animated: true) }
-    @objc private func handlePlayPause() { AudioPlayerManager.shared.togglePlayPause() }
-    @objc private func handleNext() { AudioPlayerManager.shared.nextTrack() }
-    @objc private func handlePrev() { AudioPlayerManager.shared.previousTrack() }
-    @objc private func handleShuffle() { AudioPlayerManager.shared.toggleShuffle() }
-    @objc private func handleRepeat() { AudioPlayerManager.shared.cycleRepeatMode() }
+
+    @objc private func handlePlayPause() {
+        animateBounce(playPauseButton, scale: 0.80)
+        AudioPlayerManager.shared.togglePlayPause()
+    }
+
+    @objc private func handleNext() {
+        animateBounce(nextButton, scale: 0.80)
+        AudioPlayerManager.shared.nextTrack()
+    }
+
+    @objc private func handlePrev() {
+        animateBounce(prevButton, scale: 0.80)
+        AudioPlayerManager.shared.previousTrack()
+    }
+
+    @objc private func handleShuffle() {
+        animateBounce(shufflePill)
+        AudioPlayerManager.shared.toggleShuffle()
+    }
+
+    @objc private func handleRepeat() {
+        animateBounce(repeatPill)
+        AudioPlayerManager.shared.cycleRepeatMode()
+    }
 
     @objc private func handleFavorite() {
+        animateBounce(favoriteButton, scale: 1.25)
         if let track = AudioPlayerManager.shared.currentTrack {
             LibraryStore.shared.toggleFavorite(track)
         }
     }
 
+    @objc private func handleQualityPillTap() {
+        animateBounce(qualityPillButton)
+        let pm = AudioPlayerManager.shared
+        guard let track = pm.currentTrack, track.source == .youtubeMusic else { return }
+
+        let sheet = UIAlertController(
+            title: L10n.t("Audio Source", "Fuente de audio"),
+            message: "\(pm.activeSourceName) • \(pm.activeQualityLabel)",
+            preferredStyle: .actionSheet
+        )
+        if pm.isUsingExternalAudio {
+            sheet.addAction(UIAlertAction(
+                title: L10n.t("Load Original YouTube Audio (Wrong song?)", "Cargar audio original de YouTube (¿Canción incorrecta?)"),
+                style: .default
+            ) { _ in
+                AudioPlayerManager.shared.reloadCurrentTrackWithOriginalAudio()
+            })
+        } else {
+            sheet.addAction(UIAlertAction(
+                title: L10n.t("Try JioSaavn / Addon Audio (320 kbps)", "Probar audio de JioSaavn / Addon (320 kbps)"),
+                style: .default
+            ) { _ in
+                AudioPlayerManager.shared.reloadCurrentTrackWithAddonAudio()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: L10n.t("Cancel", "Cancelar"), style: .cancel))
+        if let pop = sheet.popoverPresentationController {
+            pop.sourceView = qualityPillButton
+            pop.sourceRect = qualityPillButton.bounds
+        }
+        present(sheet, animated: true)
+    }
+
     @objc private func handleMore() {
+        animateBounce(moreCircleButton)
         if let track = AudioPlayerManager.shared.currentTrack {
             TrackMenuHelper.presentMenu(for: track, from: self)
         }
     }
 
     @objc private func handleToggleLyrics() {
+        animateBounce(lyricsToggleButton)
         mode = (mode == .lyrics) ? .artwork : .lyrics
         updateOverlayVisibility()
     }
 
     @objc private func handleToggleQueue() {
+        animateBounce(queueToggleButton)
         mode = (mode == .queue) ? .artwork : .queue
         updateOverlayVisibility()
     }
 
-    @objc private func sliderTouchDown() { isScrubbing = true }
+    @objc private func sliderTouchDown() {
+        isScrubbing = true
+        UIView.animate(withDuration: 0.18) {
+            self.progressSlider.transform = CGAffineTransform(scaleX: 1.0, y: 1.45)
+        }
+    }
 
     @objc private func sliderValueChanged() {
         let val = TimeInterval(progressSlider.value)
@@ -653,6 +766,9 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
 
     @objc private func sliderTouchUp() {
         isScrubbing = false
+        UIView.animate(withDuration: 0.22) {
+            self.progressSlider.transform = .identity
+        }
         AudioPlayerManager.shared.seek(to: TimeInterval(progressSlider.value))
     }
 

@@ -36,11 +36,15 @@ final class AudioPlayerManager {
     private(set) var isShuffleEnabled: Bool = false
     private(set) var repeatMode: RepeatMode = .off
 
+    private var currentTimeValue: TimeInterval = 0
     private(set) var currentTime: TimeInterval = 0
     private(set) var duration: TimeInterval = 0
+    private var expectedDuration: TimeInterval = 0
+    private var didTriggerEndForToken: UUID?
     private(set) var activeQualityLabel: String = ""
     private(set) var activeSourceName: String = ""
     private(set) var isLosslessActive: Bool = false
+    private(set) var isUsingExternalAudio: Bool = false
 
     var currentTrack: Track? {
         guard currentIndex >= 0, currentIndex < queue.count else { return nil }
@@ -132,11 +136,49 @@ final class AudioPlayerManager {
             if let itemDuration = self.player.currentItem?.duration {
                 let dur = CMTimeGetSeconds(itemDuration)
                 if dur.isFinite && dur > 0 {
-                    self.duration = dur
+                    // Guard against iOS 12-14 AVPlayer inflated fMP4 duration (which causes silent tail after song ends)
+                    if self.expectedDuration > 10 && dur > self.expectedDuration * 1.12 {
+                        self.duration = self.expectedDuration
+                    } else {
+                        self.duration = dur
+                    }
                 }
             }
             NotificationCenter.default.post(name: .playerTimeDidUpdate, object: nil)
+
+            // Auto-advance when reaching the true song duration so there is never an empty silent tail
+            if self.isPlaying,
+               self.expectedDuration > 10,
+               self.currentTime >= self.expectedDuration - 0.35,
+               self.didTriggerEndForToken != self.currentResolutionToken {
+                self.didTriggerEndForToken = self.currentResolutionToken
+                self.handleTrackFinished()
+            }
         }
+    }
+
+    private func handleTrackFinished() {
+        if repeatMode == .one {
+            didTriggerEndForToken = nil
+            seek(to: 0)
+            play()
+        } else {
+            nextTrack()
+        }
+    }
+
+    /// Forces reloading the current song with its original YouTube Music audio (e.g. if JioSaavn/Addon matched the wrong track).
+    func reloadCurrentTrackWithOriginalAudio() {
+        guard let track = currentTrack else { return }
+        LibraryStore.shared.setPrefersOriginalAudio(true, for: track.id)
+        startCurrentTrack(forceOriginalYouTube: true)
+    }
+
+    /// Re-enables Addon / JioSaavn matching for the current song and reloads it.
+    func reloadCurrentTrackWithAddonAudio() {
+        guard let track = currentTrack else { return }
+        LibraryStore.shared.setPrefersOriginalAudio(false, for: track.id)
+        startCurrentTrack(forceOriginalYouTube: false)
     }
 
     // MARK: - Queue & Playback Control
@@ -290,18 +332,21 @@ final class AudioPlayerManager {
 
     // MARK: - Stream Resolution & Playback Start
 
-    private func startCurrentTrack() {
+    private func startCurrentTrack(forceOriginalYouTube: Bool = false) {
         guard let track = currentTrack else { return }
 
         let token = UUID()
         currentResolutionToken = token
+        didTriggerEndForToken = nil
         isLoading = true
         isPlaying = false
         currentTime = 0
         duration = track.durationSeconds
-        activeQualityLabel = "Loading..."
+        expectedDuration = track.durationSeconds
+        activeQualityLabel = L10n.t("Loading...", "Cargando...")
         activeSourceName = track.source.rawValue
         isLosslessActive = false
+        isUsingExternalAudio = false
         currentArtworkImage = nil
 
         player.pause()
@@ -314,19 +359,27 @@ final class AudioPlayerManager {
             self.updateNowPlayingInfo()
         }
 
-        // 1. Offline local download takes top priority
-        if let localURL = LibraryStore.shared.localFileURL(for: track.id) {
+        let useOriginalOnly = forceOriginalYouTube || LibraryStore.shared.prefersOriginalAudio(for: track.id)
+
+        // 1. Offline local download takes top priority (unless explicitly forcing original YouTube)
+        if !forceOriginalYouTube, let localURL = LibraryStore.shared.localFileURL(for: track.id) {
             let rec = LibraryStore.shared.downloadRecord(for: track.id)
             let label = rec?.qualityLabel ?? "OFFLINE"
             let stream = ResolvedStream(
                 url: localURL,
                 headers: [:],
                 qualityLabel: "\(label) · Offline",
-                sourceName: "Offline Download",
+                sourceName: L10n.t("Offline Download", "Descarga local"),
                 isLossless: label.uppercased().contains("LOSSLESS") || label.uppercased().contains("FLAC"),
-                fileExtension: localURL.pathExtension
+                fileExtension: localURL.pathExtension,
+                durationSeconds: track.durationSeconds > 0 ? track.durationSeconds : nil
             )
             beginPlayback(stream: stream, for: track, token: token)
+            return
+        }
+
+        if useOriginalOnly && track.source == .youtubeMusic {
+            resolveYouTubeAndPlay(track: track, token: token, startProfileIndex: 0)
             return
         }
 
@@ -334,11 +387,27 @@ final class AudioPlayerManager {
         ExternalSourceService.shared.resolveStream(for: track) { [weak self] externalStream in
             guard let self = self, self.currentResolutionToken == token else { return }
             if let stream = externalStream {
+                self.isUsingExternalAudio = true
                 self.beginPlayback(stream: stream, for: track, token: token)
                 return
             }
 
-            // 3. Fallback to YouTube Music high quality (with automatic client retry if AVPlayer rejects a URL)
+            // 3. Try built-in JioSaavn 320 kbps addon if enabled
+            if LibraryStore.shared.jioSaavnEnabled && track.source == .youtubeMusic {
+                JioSaavnService.shared.resolveStream(for: track, quality: LibraryStore.shared.audioQuality) { [weak self] saavnStream in
+                    guard let self = self, self.currentResolutionToken == token else { return }
+                    if let stream = saavnStream {
+                        self.isUsingExternalAudio = true
+                        self.beginPlayback(stream: stream, for: track, token: token)
+                        return
+                    }
+                    // 4. Fallback to original YouTube Music
+                    self.resolveYouTubeAndPlay(track: track, token: token, startProfileIndex: 0)
+                }
+                return
+            }
+
+            // 4. Fallback to YouTube Music high quality
             self.resolveYouTubeAndPlay(track: track, token: token, startProfileIndex: 0)
         }
     }
@@ -406,18 +475,22 @@ final class AudioPlayerManager {
 
         player.replaceCurrentItem(with: item)
 
+        if let streamDur = stream.durationSeconds, streamDur > 5 {
+            expectedDuration = streamDur
+            duration = streamDur
+        } else if track.durationSeconds > 5 {
+            expectedDuration = track.durationSeconds
+            duration = track.durationSeconds
+        }
+
         endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
             object: item,
             queue: .main
         ) { [weak self] _ in
-            guard let self = self else { return }
-            if self.repeatMode == .one {
-                self.seek(to: 0)
-                self.play()
-            } else {
-                self.nextTrack()
-            }
+            guard let self = self, self.didTriggerEndForToken != token else { return }
+            self.didTriggerEndForToken = token
+            self.handleTrackFinished()
         }
 
         configureAudioSession()

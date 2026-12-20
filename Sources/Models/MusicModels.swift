@@ -2,6 +2,7 @@ import Foundation
 
 enum AudioSourceKind: String, Codable {
     case youtubeMusic = "YouTube Music"
+    case jioSaavn = "JioSaavn"
     case addon = "Addon"
     case subsonic = "Subsonic"
     case local = "Local"
@@ -78,6 +79,25 @@ struct ResolvedStream {
     let sourceName: String
     let isLossless: Bool
     let fileExtension: String
+    let durationSeconds: TimeInterval?
+
+    init(
+        url: URL,
+        headers: [String: String],
+        qualityLabel: String,
+        sourceName: String,
+        isLossless: Bool,
+        fileExtension: String,
+        durationSeconds: TimeInterval? = nil
+    ) {
+        self.url = url
+        self.headers = headers
+        self.qualityLabel = qualityLabel
+        self.sourceName = sourceName
+        self.isLossless = isLossless
+        self.fileExtension = fileExtension
+        self.durationSeconds = durationSeconds
+    }
 }
 
 enum CollectionKind: String, Codable {

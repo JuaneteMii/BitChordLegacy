@@ -332,7 +332,11 @@ final class InnerTubeClient {
                     return
                 }
 
-                if let stream = self.extractDirectM4A(from: streamingData, quality: quality, headers: [:]) {
+                let details = json["videoDetails"] as? [String: Any]
+                let videoLenStr = details?["lengthSeconds"] as? String
+                let videoLen = videoLenStr.flatMap { TimeInterval($0) }
+
+                if let stream = self.extractDirectM4A(from: streamingData, quality: quality, headers: [:], fallbackDuration: videoLen) {
                     completion(stream, nil)
                 } else {
                     completion(nil, NSError(domain: "CleanVision", code: -3, userInfo: [NSLocalizedDescriptionKey: "VISIONOS returned no ready audio/mp4 URL."]))
@@ -380,16 +384,19 @@ final class InnerTubeClient {
                 return
             }
 
+            let details = json["videoDetails"] as? [String: Any]
+            let videoLen = (details?["lengthSeconds"] as? String).flatMap { TimeInterval($0) }
+
             if !preferDirectFile,
                let hlsStr = streamingData["hlsManifestUrl"] as? String,
                let hlsURL = URL(string: hlsStr) {
-                self.extractAudioOnlyHLS(from: hlsURL, quality: quality, userAgent: ua) { resolved in
+                self.extractAudioOnlyHLS(from: hlsURL, quality: quality, userAgent: ua, durationSeconds: videoLen) { resolved in
                     completion(resolved, resolved == nil ? error : nil)
                 }
                 return
             }
 
-            if let direct = self.extractDirectM4A(from: streamingData, quality: quality, headers: ["User-Agent": ua]) {
+            if let direct = self.extractDirectM4A(from: streamingData, quality: quality, headers: ["User-Agent": ua], fallbackDuration: videoLen) {
                 completion(direct, nil)
             } else {
                 completion(nil, NSError(domain: "IOSClient", code: -3, userInfo: [NSLocalizedDescriptionKey: "No playable audio stream found."]))
@@ -401,6 +408,7 @@ final class InnerTubeClient {
         from masterURL: URL,
         quality: AudioQualityPreference,
         userAgent: String,
+        durationSeconds: TimeInterval? = nil,
         completion: @escaping (ResolvedStream?) -> Void
     ) {
         var req = URLRequest(url: masterURL)
@@ -408,7 +416,7 @@ final class InnerTubeClient {
 
         session.dataTask(with: req) { data, _, _ in
             guard let data = data, let text = String(data: data, encoding: .utf8) else {
-                completion(ResolvedStream(url: masterURL, headers: [:], qualityLabel: "AAC · HLS", sourceName: "YouTube Music", isLossless: false, fileExtension: "m3u8"))
+                completion(ResolvedStream(url: masterURL, headers: [:], qualityLabel: "AAC · HLS", sourceName: "YouTube Music", isLossless: false, fileExtension: "m3u8", durationSeconds: durationSeconds))
                 return
             }
 
@@ -431,11 +439,16 @@ final class InnerTubeClient {
             let chosen = (quality == .normal) ? (sorted.last ?? sorted.first) : sorted.first
             let targetURL = chosen?.url ?? masterURL
             let label = (chosen?.itag ?? 233) >= 234 ? "HIGH · AAC HLS" : "AAC · HLS"
-            completion(ResolvedStream(url: targetURL, headers: [:], qualityLabel: label, sourceName: "YouTube Music", isLossless: false, fileExtension: "m3u8"))
+            completion(ResolvedStream(url: targetURL, headers: [:], qualityLabel: label, sourceName: "YouTube Music", isLossless: false, fileExtension: "m3u8", durationSeconds: durationSeconds))
         }.resume()
     }
 
-    private func extractDirectM4A(from streamingData: [String: Any], quality: AudioQualityPreference, headers: [String: String]) -> ResolvedStream? {
+    private func extractDirectM4A(
+        from streamingData: [String: Any],
+        quality: AudioQualityPreference,
+        headers: [String: String],
+        fallbackDuration: TimeInterval? = nil
+    ) -> ResolvedStream? {
         guard let adaptiveFormats = streamingData["adaptiveFormats"] as? [[String: Any]] else { return nil }
         let m4aStreams = adaptiveFormats.filter { fmt in
             guard let mime = fmt["mimeType"] as? String,
@@ -457,13 +470,20 @@ final class InnerTubeClient {
         let bitrate = (fmt["bitrate"] as? Int) ?? 128000
         let kbps = max(48, bitrate / 1000)
         let label = kbps >= 200 ? "HIGH · \(kbps) kbps AAC" : "AAC · \(kbps) kbps"
+
+        var trueDuration = fallbackDuration
+        if let msStr = fmt["approxDurationMs"] as? String, let ms = Double(msStr), ms > 1000 {
+            trueDuration = ms / 1000.0
+        }
+
         return ResolvedStream(
             url: url,
             headers: headers,
             qualityLabel: label,
             sourceName: "YouTube Music",
             isLossless: false,
-            fileExtension: "m4a"
+            fileExtension: "m4a",
+            durationSeconds: trueDuration
         )
     }
 

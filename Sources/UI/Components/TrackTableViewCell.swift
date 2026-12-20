@@ -127,39 +127,58 @@ enum TrackMenuHelper {
     static func presentMenu(for track: Track, from viewController: UIViewController) {
         let sheet = UIAlertController(title: track.title, message: track.artist, preferredStyle: .actionSheet)
 
-        sheet.addAction(UIAlertAction(title: "Play Next", style: .default) { _ in
+        let pm = AudioPlayerManager.shared
+        if pm.currentTrack?.id == track.id && track.source == .youtubeMusic {
+            if pm.isUsingExternalAudio {
+                sheet.addAction(UIAlertAction(
+                    title: L10n.t("Load Original YouTube Audio", "Cargar audio original de YouTube"),
+                    style: .default
+                ) { _ in
+                    AudioPlayerManager.shared.reloadCurrentTrackWithOriginalAudio()
+                })
+            } else if LibraryStore.shared.jioSaavnEnabled || !LibraryStore.shared.externalSources.isEmpty {
+                sheet.addAction(UIAlertAction(
+                    title: L10n.t("Try JioSaavn / Addon Audio", "Probar audio de JioSaavn / Addon"),
+                    style: .default
+                ) { _ in
+                    AudioPlayerManager.shared.reloadCurrentTrackWithAddonAudio()
+                })
+            }
+        }
+
+        sheet.addAction(UIAlertAction(title: L10n.t("Play Next", "Reproducir a continuación"), style: .default) { _ in
             AudioPlayerManager.shared.playNext(track)
         })
 
-        sheet.addAction(UIAlertAction(title: "Add to Queue", style: .default) { _ in
+        sheet.addAction(UIAlertAction(title: L10n.t("Add to Queue", "Añadir a la cola"), style: .default) { _ in
             AudioPlayerManager.shared.addToQueue(track)
         })
 
         let isFav = LibraryStore.shared.isFavorite(track)
-        sheet.addAction(UIAlertAction(title: isFav ? "Remove from Favorites" : "Add to Favorites", style: .default) { _ in
+        sheet.addAction(UIAlertAction(title: isFav ? L10n.t("Remove from Favorites", "Quitar de Favoritos") : L10n.t("Add to Favorites", "Añadir a Favoritos"), style: .default) { _ in
             LibraryStore.shared.toggleFavorite(track)
         })
 
         let isDownloaded = LibraryStore.shared.localFileURL(for: track.id) != nil
         if isDownloaded {
-            sheet.addAction(UIAlertAction(title: "Remove Offline Download", style: .destructive) { _ in
+            sheet.addAction(UIAlertAction(title: L10n.t("Remove Offline Download", "Eliminar descarga offline"), style: .destructive) { _ in
                 LibraryStore.shared.removeDownload(trackId: track.id)
             })
         } else {
-            sheet.addAction(UIAlertAction(title: "Download for Offline", style: .default) { _ in
+            sheet.addAction(UIAlertAction(title: L10n.t("Download for Offline", "Descargar para escuchar offline"), style: .default) { _ in
                 DownloadManager.shared.download(track: track) { _, msg in
-                    let alert = UIAlertController(title: "Download", message: msg, preferredStyle: .alert)
+                    let alert = UIAlertController(title: L10n.t("Download", "Descarga"), message: msg, preferredStyle: .alert)
                     alert.addAction(UIAlertAction(title: "OK", style: .default))
                     viewController.present(alert, animated: true)
                 }
             })
         }
 
-        sheet.addAction(UIAlertAction(title: "Add to Playlist...", style: .default) { _ in
+        sheet.addAction(UIAlertAction(title: L10n.t("Add to Playlist...", "Añadir a una playlist..."), style: .default) { _ in
             presentPlaylistPicker(for: track, from: viewController)
         })
 
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: L10n.t("Cancel", "Cancelar"), style: .cancel))
 
         if let pop = sheet.popoverPresentationController {
             pop.sourceView = viewController.view

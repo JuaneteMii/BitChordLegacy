@@ -14,11 +14,19 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UITable
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Search"
+        title = L10n.t("Search", "Buscar")
         view.backgroundColor = Theme.background
         navigationController?.navigationBar.prefersLargeTitles = true
         setupUI()
         NotificationCenter.default.addObserver(self, selector: #selector(reloadTable), name: .playerStateDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(applyLanguage), name: .languageDidChange, object: nil)
+    }
+
+    @objc private func applyLanguage() {
+        title = L10n.t("Search", "Buscar")
+        searchBar.placeholder = L10n.t("Songs, artists, albums...", "Canciones, artistas, álbumes...")
+        emptyLabel.text = L10n.t("Search music on YouTube Music and your configured servers.", "Busca música en YouTube Music y tus servidores configurados.")
+        tableView.reloadData()
     }
 
     private func setupUI() {
@@ -164,9 +172,9 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UITable
 
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         switch activeSections[section] {
-        case .external: return "Lossless Servers & Addons"
-        case .tracks: return "Songs (YouTube Music)"
-        case .collections: return "Albums, Artists & Playlists"
+        case .external: return L10n.t("Lossless Servers & Addons", "Servidores Lossless y Addons")
+        case .tracks: return L10n.t("Songs (YouTube Music)", "Canciones (YouTube Music)")
+        case .collections: return L10n.t("Albums, Artists & Playlists", "Álbumes, Artistas y Playlists")
         }
     }
 

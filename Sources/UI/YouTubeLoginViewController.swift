@@ -1,10 +1,11 @@
 import UIKit
 import WebKit
 
-/// Google / YouTube Music sign-in flow using BitChord's Desktop Safari User-Agent
-/// (so Google accepts WKWebView instead of showing "This browser or app may not be secure"),
-/// plus a manual "Paste Cookie" option for older iOS 12–14 WebKit versions.
-final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
+/// Google / YouTube Music sign-in flow.
+/// Uses an OS-matched Desktop Safari User-Agent (e.g. Version/14.1.2 on iOS 14) so Google:
+/// 1) accepts WKWebView (no "Mobile/" token), AND
+/// 2) serves ES2020-compatible JS that iOS 12-14 WebKit can execute without the "Next" button freezing!
+final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     var onSignedIn: (() -> Void)?
 
     private var webView: WKWebView!
@@ -15,24 +16,24 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Sign In"
+        title = L10n.t("Sign In", "Iniciar sesión")
         view.backgroundColor = Theme.background
 
         navigationItem.leftBarButtonItem = UIBarButtonItem(
-            title: "Close",
+            title: L10n.t("Close", "Cerrar"),
             style: .plain,
             target: self,
             action: #selector(handleClose)
         )
 
         let pasteBtn = UIBarButtonItem(
-            title: "Paste Cookie",
+            title: L10n.t("Cookie", "Cookie"),
             style: .plain,
             target: self,
             action: #selector(handlePasteCookie)
         )
         useProfileButton = UIBarButtonItem(
-            title: "Save Session",
+            title: L10n.t("Save", "Guardar"),
             style: .done,
             target: self,
             action: #selector(handleManualCapture)
@@ -43,13 +44,15 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.allowsInlineMediaPlayback = true
+        config.preferences.javaScriptEnabled = true
+        config.preferences.javaScriptCanOpenWindowsAutomatically = true
 
         webView = WKWebView(frame: .zero, configuration: config)
         webView.translatesAutoresizingMaskIntoConstraints = false
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         webView.backgroundColor = Theme.background
-        // Exact desktop Safari UA from BitChord's SignInUserAgent.swift (no "Mobile/" token!)
-        webView.customUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15"
+        webView.customUserAgent = osMatchedDesktopSafariUA()
 
         bannerLabel.translatesAutoresizingMaskIntoConstraints = false
         bannerLabel.backgroundColor = Theme.surface
@@ -57,7 +60,10 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
         bannerLabel.font = UIFont.systemFont(ofSize: 12, weight: .medium)
         bannerLabel.textAlignment = .center
         bannerLabel.numberOfLines = 2
-        bannerLabel.text = "Sign in with Google. Once YouTube Music loads, tap \"Save Session\" (or use \"Paste Cookie\")."
+        bannerLabel.text = L10n.t(
+            "Sign in with Google. Once YouTube Music loads, tap \"Save\" (or use \"Cookie\").",
+            "Inicia sesión con Google. Cuando cargue YouTube Music, toca «Guardar» (o usa «Cookie»)."
+        )
 
         spinner.translatesAutoresizingMaskIntoConstraints = false
         spinner.hidesWhenStopped = true
@@ -87,6 +93,22 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
         }
     }
 
+    /// Matches the Safari Version token to the device's actual WebKit engine (e.g. Version/14.1.2 on iOS 14)
+    /// so Google serves compatible JavaScript and the Continue/Next button responds cleanly.
+    private func osMatchedDesktopSafariUA() -> String {
+        let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        let safariVer: String
+        switch major {
+        case ...12: safariVer = "12.1.2"
+        case 13: safariVer = "13.1.2"
+        case 14: safariVer = "14.1.2"
+        case 15: safariVer = "15.6"
+        case 16: safariVer = "16.6"
+        default: safariVer = "17.6"
+        }
+        return "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(safariVer) Safari/605.1.15"
+    }
+
     @objc private func handleClose() {
         dismiss(animated: true)
     }
@@ -97,8 +119,11 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
 
     @objc private func handlePasteCookie() {
         let alert = UIAlertController(
-            title: "Import YouTube Music Cookie",
-            message: "Paste your Cookie header from music.youtube.com (must include SAPISID=...). Useful if older iOS WebKit cannot load Google's login page.",
+            title: L10n.t("Import YouTube Music Cookie", "Importar Cookie de YouTube Music"),
+            message: L10n.t(
+                "Paste your Cookie header from music.youtube.com (must include SAPISID=...).",
+                "Pega tu cabecera Cookie de music.youtube.com (debe incluir SAPISID=...)."
+            ),
             preferredStyle: .alert
         )
         alert.addTextField {
@@ -106,14 +131,18 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
             $0.autocapitalizationType = .none
             $0.autocorrectionType = .no
         }
-        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        alert.addAction(UIAlertAction(title: "Save", style: .default) { [weak self] _ in
+        alert.addAction(UIAlertAction(title: L10n.t("Cancel", "Cancelar"), style: .cancel))
+        alert.addAction(UIAlertAction(title: L10n.t("Save", "Guardar"), style: .default) { [weak self] _ in
             guard let raw = alert.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !raw.isEmpty else { return }
             let sapisid = AuthStore.extractCookieValue(named: "SAPISID", from: raw)
                 ?? AuthStore.extractCookieValue(named: "__Secure-3PAPISID", from: raw)
             guard let sapisid = sapisid, !sapisid.isEmpty else {
-                let err = UIAlertController(title: "Invalid Cookie", message: "The cookie must contain SAPISID= or __Secure-3PAPISID=.", preferredStyle: .alert)
+                let err = UIAlertController(
+                    title: L10n.t("Invalid Cookie", "Cookie inválida"),
+                    message: L10n.t("The cookie must contain SAPISID= or __Secure-3PAPISID=.", "La cookie debe contener SAPISID= o __Secure-3PAPISID=."),
+                    preferredStyle: .alert
+                )
                 err.addAction(UIAlertAction(title: "OK", style: .default))
                 self?.present(err, animated: true)
                 return
@@ -126,7 +155,7 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
                 authUser: "0",
                 visitorData: nil,
                 clientVersion: nil,
-                accountName: "YouTube Music Account",
+                accountName: "YouTube Music",
                 accountHandle: nil
             )
             AuthStore.shared.saveSession(session)
@@ -134,6 +163,14 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
             self?.dismiss(animated: true)
         })
         present(alert, animated: true)
+    }
+
+    // Handle Google popup windows in the same WKWebView
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if navigationAction.targetFrame == nil {
+            webView.load(navigationAction.request)
+        }
+        return nil
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
@@ -145,7 +182,10 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
         guard let host = webView.url?.host?.lowercased() else { return }
         if host.contains("music.youtube.com") {
             useProfileButton.isEnabled = true
-            bannerLabel.text = "YouTube Music detected. Tap \"Save Session\" above to finish."
+            bannerLabel.text = L10n.t(
+                "YouTube Music detected. Tap \"Save\" above to finish.",
+                "YouTube Music detectado. Toca «Guardar» arriba para terminar."
+            )
             bannerLabel.textColor = .white
             if !hasCaptured {
                 captureSession(autoDismiss: false)
@@ -187,8 +227,11 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
                     if autoDismiss {
                         DispatchQueue.main.async {
                             let alert = UIAlertController(
-                                title: "Not Signed In Yet",
-                                message: "Complete Google sign-in until YouTube Music loads, or use \"Paste Cookie\".",
+                                title: L10n.t("Not Signed In Yet", "Aún no has iniciado sesión"),
+                                message: L10n.t(
+                                    "Complete Google sign-in until YouTube Music loads, or use \"Cookie\".",
+                                    "Completa el inicio de sesión hasta que cargue YouTube Music, o usa «Cookie»."
+                                ),
                                 preferredStyle: .alert
                             )
                             alert.addAction(UIAlertAction(title: "OK", style: .default))
@@ -207,7 +250,7 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
                     authUser: (dict["authUser"] as? String)?.isEmpty == false ? (dict["authUser"] as? String) : "0",
                     visitorData: (dict["visitorData"] as? String)?.isEmpty == false ? (dict["visitorData"] as? String) : nil,
                     clientVersion: (dict["clientVersion"] as? String)?.isEmpty == false ? (dict["clientVersion"] as? String) : nil,
-                    accountName: "YouTube Music Account",
+                    accountName: "YouTube Music",
                     accountHandle: nil
                 )
                 AuthStore.shared.saveSession(session)
@@ -217,7 +260,7 @@ final class YouTubeLoginViewController: UIViewController, WKNavigationDelegate {
                     if autoDismiss {
                         self.dismiss(animated: true)
                     } else {
-                        self.bannerLabel.text = "✓ Session saved! You can close this window."
+                        self.bannerLabel.text = L10n.t("✓ Session saved! You can close this window.", "✓ ¡Sesión guardada! Puedes cerrar esta ventana.")
                         self.bannerLabel.textColor = Theme.losslessBadge
                     }
                 }

@@ -13,33 +13,42 @@ final class MainTabBarController: UITabBarController {
         setupTabs()
         setupMiniPlayer()
         observeErrors()
+        NotificationCenter.default.addObserver(self, selector: #selector(updateTabTitles), name: .languageDidChange, object: nil)
+    }
+
+    @objc private func updateTabTitles() {
+        guard let vcs = viewControllers, vcs.count == 4 else { return }
+        vcs[0].tabBarItem.title = L10n.t("Home", "Inicio")
+        vcs[1].tabBarItem.title = L10n.t("Search", "Buscar")
+        vcs[2].tabBarItem.title = L10n.t("Library", "Biblioteca")
+        vcs[3].tabBarItem.title = L10n.t("Settings", "Ajustes")
     }
 
     private func setupTabs() {
         let home = UINavigationController(rootViewController: HomeViewController())
         home.tabBarItem = UITabBarItem(
-            title: "Home",
+            title: L10n.t("Home", "Inicio"),
             image: IconFactory.image(.home, size: 22, color: Theme.textSecondary),
             selectedImage: IconFactory.image(.home, size: 22, color: Theme.accent)
         )
 
         let search = UINavigationController(rootViewController: SearchViewController())
         search.tabBarItem = UITabBarItem(
-            title: "Search",
+            title: L10n.t("Search", "Buscar"),
             image: IconFactory.image(.search, size: 22, color: Theme.textSecondary),
             selectedImage: IconFactory.image(.search, size: 22, color: Theme.accent)
         )
 
         let library = UINavigationController(rootViewController: LibraryViewController())
         library.tabBarItem = UITabBarItem(
-            title: "Library",
+            title: L10n.t("Library", "Biblioteca"),
             image: IconFactory.image(.library, size: 22, color: Theme.textSecondary),
             selectedImage: IconFactory.image(.library, size: 22, color: Theme.accent)
         )
 
         let settings = UINavigationController(rootViewController: SettingsViewController())
         settings.tabBarItem = UITabBarItem(
-            title: "Settings",
+            title: L10n.t("Settings", "Ajustes"),
             image: IconFactory.image(.settings, size: 22, color: Theme.textSecondary),
             selectedImage: IconFactory.image(.settings, size: 22, color: Theme.accent)
         )

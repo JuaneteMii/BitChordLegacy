@@ -176,6 +176,13 @@ final class MiniPlayerBar: UIView {
     }
 
     @objc private func handleBarTap() {
-        onTap?()
+        UIView.animate(withDuration: 0.08, animations: {
+            self.transform = CGAffineTransform(scaleX: 0.96, y: 0.96)
+        }) { _ in
+            UIView.animate(withDuration: 0.22) {
+                self.transform = .identity
+            }
+            self.onTap?()
+        }
     }
 }

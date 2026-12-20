@@ -10,7 +10,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Home"
+        title = L10n.t("Home", "Inicio")
         view.backgroundColor = Theme.background
         navigationController?.navigationBar.prefersLargeTitles = true
 
@@ -18,6 +18,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         NotificationCenter.default.addObserver(self, selector: #selector(reloadVisible), name: .libraryDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reloadVisible), name: .playerStateDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(loadHome), name: .authStateDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(reloadVisible), name: .languageDidChange, object: nil)
         loadHome()
     }
 
@@ -67,6 +68,8 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     @objc private func reloadVisible() {
+        title = L10n.t("Home", "Inicio")
+        emptyLabel.text = L10n.t("Pull down to load recommendations or use Search.", "Desliza hacia abajo para cargar recomendaciones o usa Buscar.")
         tableView.reloadData()
     }
 
@@ -94,7 +97,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         if hasRecentSection && section == 0 {
-            return "Recently Played"
+            return L10n.t("Recently Played", "Escuchado recientemente")
         }
         let idx = hasRecentSection ? section - 1 : section
         return shelves[idx].title

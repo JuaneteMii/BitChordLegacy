@@ -6,7 +6,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Library"
+        title = L10n.t("Library", "Biblioteca")
         view.backgroundColor = Theme.background
         navigationController?.navigationBar.prefersLargeTitles = true
 
@@ -36,6 +36,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
         NotificationCenter.default.addObserver(self, selector: #selector(reloadData), name: .libraryDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reloadData), name: .downloadsDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(loadAccountLibrary), name: .authStateDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(reloadData), name: .languageDidChange, object: nil)
         loadAccountLibrary()
     }
 
@@ -47,6 +48,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     }
 
     @objc private func reloadData() {
+        title = L10n.t("Library", "Biblioteca")
         tableView.reloadData()
     }
 
@@ -69,16 +71,16 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         if !ytPlaylists.isEmpty {
             switch section {
-            case 0: return "Your Collection"
-            case 1: return "YouTube Music Playlists"
-            case 2: return "Local Playlists"
-            default: return "Recently Played"
+            case 0: return L10n.t("Your Collection", "Tu colección")
+            case 1: return L10n.t("YouTube Music Playlists", "Playlists de YouTube Music")
+            case 2: return L10n.t("Local Playlists", "Playlists locales")
+            default: return L10n.t("Recently Played", "Escuchado recientemente")
             }
         }
         switch section {
-        case 0: return "Your Collection"
-        case 1: return "Playlists"
-        default: return "Recently Played"
+        case 0: return L10n.t("Your Collection", "Tu colección")
+        case 1: return L10n.t("Playlists", "Playlists")
+        default: return L10n.t("Recently Played", "Escuchado recientemente")
         }
     }
 
@@ -117,12 +119,12 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
             if indexPath.row == 0 {
                 cell.imageView?.image = IconFactory.image(.heartFilled, size: 22, color: Theme.accent)
                 cell.imageView?.tintColor = Theme.accent
-                cell.textLabel?.text = "Favorites"
+                cell.textLabel?.text = L10n.t("Favorites", "Favoritos")
                 cell.detailTextLabel?.text = "\(LibraryStore.shared.favorites.count)"
             } else {
                 cell.imageView?.image = IconFactory.image(.download, size: 22, color: Theme.losslessBadge)
                 cell.imageView?.tintColor = Theme.losslessBadge
-                cell.textLabel?.text = "Offline Downloads"
+                cell.textLabel?.text = L10n.t("Offline Downloads", "Descargas Offline")
                 cell.detailTextLabel?.text = "\(LibraryStore.shared.downloads.count)"
             }
             return cell
