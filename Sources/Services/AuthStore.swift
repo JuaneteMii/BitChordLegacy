@@ -49,6 +49,7 @@ final class AuthStore {
         if s.sapisid == nil {
             s.sapisid = AuthStore.extractCookieValue(named: "SAPISID", from: s.cookie)
                 ?? AuthStore.extractCookieValue(named: "__Secure-3PAPISID", from: s.cookie)
+                ?? AuthStore.extractCookieValue(named: "__Secure-1PAPISID", from: s.cookie)
         }
         session = s
         if let data = try? JSONEncoder().encode(s) {

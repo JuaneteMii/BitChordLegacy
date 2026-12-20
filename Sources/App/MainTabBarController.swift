@@ -14,6 +14,22 @@ final class MainTabBarController: UITabBarController {
         setupMiniPlayer()
         observeErrors()
         NotificationCenter.default.addObserver(self, selector: #selector(updateTabTitles), name: .languageDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: .themeDidChange, object: nil)
+    }
+
+    @objc private func applyTheme() {
+        view.backgroundColor = Theme.background
+        tabBar.barStyle = Theme.isLight ? .default : .black
+        tabBar.barTintColor = Theme.isLight ? UIColor(white: 0.98, alpha: 0.96) : UIColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 0.96)
+        tabBar.unselectedItemTintColor = Theme.textSecondary
+        for vc in viewControllers ?? [] {
+            if let nav = vc as? UINavigationController {
+                nav.navigationBar.barStyle = Theme.isLight ? .default : .black
+                nav.navigationBar.barTintColor = Theme.background
+                nav.navigationBar.titleTextAttributes = [.foregroundColor: Theme.textPrimary]
+                nav.navigationBar.largeTitleTextAttributes = [.foregroundColor: Theme.textPrimary]
+            }
+        }
     }
 
     @objc private func updateTabTitles() {

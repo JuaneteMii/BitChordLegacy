@@ -30,11 +30,9 @@ final class MiniPlayerBar: UIView {
     }
 
     private func setupUI() {
-        backgroundColor = UIColor(red: 0.11, green: 0.11, blue: 0.14, alpha: 0.96)
         layer.cornerRadius = 14
         layer.masksToBounds = true
         layer.borderWidth = 0.5
-        layer.borderColor = UIColor(white: 1.0, alpha: 0.14).cgColor
 
         blurView.translatesAutoresizingMaskIntoConstraints = false
         addSubview(blurView)
@@ -119,11 +117,26 @@ final class MiniPlayerBar: UIView {
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleBarTap))
         addGestureRecognizer(tap)
+        applyTheme()
+    }
+
+    @objc private func applyTheme() {
+        let light = Theme.isLight
+        backgroundColor = light ? UIColor(white: 0.96, alpha: 0.95) : UIColor(red: 0.11, green: 0.11, blue: 0.14, alpha: 0.96)
+        blurView.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+        layer.borderColor = light ? UIColor(white: 0.0, alpha: 0.10).cgColor : UIColor(white: 1.0, alpha: 0.14).cgColor
+        titleLabel.textColor = Theme.textPrimary
+        artistLabel.textColor = Theme.textSecondary
+        playPauseButton.tintColor = Theme.textPrimary
+        nextButton.tintColor = Theme.textPrimary
+        spinner.style = light ? .gray : .white
+        progressBar.trackTintColor = light ? UIColor(white: 0.0, alpha: 0.10) : UIColor(white: 1.0, alpha: 0.12)
     }
 
     private func observePlayer() {
         NotificationCenter.default.addObserver(self, selector: #selector(refreshState), name: .playerStateDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshTime), name: .playerTimeDidUpdate, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: .themeDidChange, object: nil)
     }
 
     @objc private func refreshState() {

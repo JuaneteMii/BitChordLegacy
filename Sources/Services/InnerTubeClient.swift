@@ -83,19 +83,19 @@ final class InnerTubeClient {
 
     // MARK: - Context Builders
 
-    private func webRemixContext() -> [String: Any] {
-        let version = AuthStore.shared.session?.clientVersion ?? "1.20260115.01.00"
+    private func webRemixContext(anonymous: Bool = false) -> [String: Any] {
+        let version = (!anonymous ? AuthStore.shared.session?.clientVersion : nil) ?? "1.20260115.01.00"
         var client: [String: Any] = [
             "clientName": "WEB_REMIX",
             "clientVersion": version,
             "hl": "en",
             "gl": Locale.current.regionCode ?? "US"
         ]
-        if let visitor = AuthStore.shared.session?.visitorData ?? cachedVisitorData {
+        if let visitor = (!anonymous ? AuthStore.shared.session?.visitorData : nil) ?? cachedVisitorData {
             client["visitorData"] = visitor
         }
         var user: [String: Any] = ["lockedSafetyMode": false]
-        if let dataSyncId = AuthStore.shared.session?.dataSyncId, !dataSyncId.isEmpty {
+        if !anonymous, let dataSyncId = AuthStore.shared.session?.dataSyncId, !dataSyncId.isEmpty {
             user["onBehalfOfUser"] = dataSyncId
         }
         return [
@@ -105,8 +105,8 @@ final class InnerTubeClient {
         ]
     }
 
-    private func webRemixHeaders() -> [String: String] {
-        let version = AuthStore.shared.session?.clientVersion ?? "1.20260115.01.00"
+    private func webRemixHeaders(anonymous: Bool = false) -> [String: String] {
+        let version = (!anonymous ? AuthStore.shared.session?.clientVersion : nil) ?? "1.20260115.01.00"
         var headers: [String: String] = [
             "Content-Type": "application/json",
             "User-Agent": webUserAgent,
@@ -116,42 +116,56 @@ final class InnerTubeClient {
             "X-YouTube-Client-Name": "67",
             "X-YouTube-Client-Version": version
         ]
-        AuthStore.shared.applyAuthHeaders(to: &headers, origin: "https://music.youtube.com")
+        if !anonymous {
+            AuthStore.shared.applyAuthHeaders(to: &headers, origin: "https://music.youtube.com")
+        }
         if headers["X-Goog-Visitor-Id"] == nil, let v = cachedVisitorData {
             headers["X-Goog-Visitor-Id"] = v
         }
         return headers
     }
 
+    /// Posts to music.youtube.com with auth if signed in, automatically retrying anonymously
+    /// if Google rejects the cookie/session (so Search, Home, and Autoplay never break!).
+    private func postMusicWithFallback(
+        endpoint: String,
+        bodyBuilder: @escaping (_ anonymous: Bool) -> [String: Any],
+        completion: @escaping ([String: Any]?, Error?) -> Void
+    ) {
+        let urlString = "\(musicBaseURL)/\(endpoint)?prettyPrint=false"
+        let signedIn = AuthStore.shared.isSignedIn
+        postJSON(urlString: urlString, body: bodyBuilder(!signedIn), headers: webRemixHeaders(anonymous: !signedIn)) { json, error in
+            if let json = json {
+                completion(json, nil)
+                return
+            }
+            if signedIn {
+                self.postJSON(urlString: urlString, body: bodyBuilder(true), headers: self.webRemixHeaders(anonymous: true), completion: completion)
+            } else {
+                completion(nil, error)
+            }
+        }
+    }
+
     // MARK: - Home / Explore / Signed-In Library
 
     func fetchHome(completion: @escaping ([HomeShelf], Error?) -> Void) {
-        let body: [String: Any] = [
-            "context": webRemixContext(),
-            "browseId": "FEmusic_home"
-        ]
-        postJSON(urlString: "\(musicBaseURL)/browse?prettyPrint=false", body: body, headers: webRemixHeaders()) { json, error in
-            if let error = error {
-                DispatchQueue.main.async { completion([], error) }
-                return
-            }
-            guard let json = json else {
-                DispatchQueue.main.async { completion([], nil) }
-                return
-            }
-            self.captureVisitorData(from: json)
-            let shelves = self.parseHomeShelves(from: json)
-            if shelves.isEmpty {
-                let exploreBody: [String: Any] = [
-                    "context": self.webRemixContext(),
-                    "browseId": "FEmusic_explore"
-                ]
-                self.postJSON(urlString: "\(self.musicBaseURL)/browse?prettyPrint=false", body: exploreBody, headers: self.webRemixHeaders()) { exploreJSON, exploreErr in
-                    let exploreShelves = exploreJSON.map { self.parseHomeShelves(from: $0) } ?? []
-                    DispatchQueue.main.async { completion(exploreShelves, exploreErr) }
+        postMusicWithFallback(endpoint: "browse", bodyBuilder: { anon in
+            ["context": self.webRemixContext(anonymous: anon), "browseId": "FEmusic_home"]
+        }) { json, error in
+            if let json = json {
+                self.captureVisitorData(from: json)
+                let shelves = self.parseHomeShelves(from: json)
+                if !shelves.isEmpty {
+                    DispatchQueue.main.async { completion(shelves, nil) }
+                    return
                 }
-            } else {
-                DispatchQueue.main.async { completion(shelves, nil) }
+            }
+            self.postMusicWithFallback(endpoint: "browse", bodyBuilder: { anon in
+                ["context": self.webRemixContext(anonymous: anon), "browseId": "FEmusic_explore"]
+            }) { exploreJSON, exploreErr in
+                let exploreShelves = exploreJSON.map { self.parseHomeShelves(from: $0) } ?? []
+                DispatchQueue.main.async { completion(exploreShelves, exploreErr ?? error) }
             }
         }
     }
@@ -336,21 +350,13 @@ final class InnerTubeClient {
     // MARK: - Search
 
     func search(query: String, filter: InnerTubeSearchFilter = .all, completion: @escaping (SearchResults, Error?) -> Void) {
-        var body: [String: Any] = [
-            "context": webRemixContext(),
-            "query": query
-        ]
-        if let params = filter.params {
-            body["params"] = params
-        }
-
-        postJSON(urlString: "\(musicBaseURL)/search?prettyPrint=false", body: body, headers: webRemixHeaders()) { json, error in
-            if let error = error {
-                DispatchQueue.main.async { completion(SearchResults(tracks: [], collections: []), error) }
-                return
-            }
+        postMusicWithFallback(endpoint: "search", bodyBuilder: { anon in
+            var b: [String: Any] = ["context": self.webRemixContext(anonymous: anon), "query": query]
+            if let params = filter.params { b["params"] = params }
+            return b
+        }) { json, error in
             guard let json = json else {
-                DispatchQueue.main.async { completion(SearchResults(tracks: [], collections: []), nil) }
+                DispatchQueue.main.async { completion(SearchResults(tracks: [], collections: []), error) }
                 return
             }
             self.captureVisitorData(from: json)
@@ -383,13 +389,16 @@ final class InnerTubeClient {
     // MARK: - Up Next / Radio
 
     func fetchUpNext(videoId: String, completion: @escaping ([Track]) -> Void) {
-        let body: [String: Any] = [
-            "context": webRemixContext(),
-            "videoId": videoId,
-            "isAudioOnly": true,
-            "enablePersistentPlaylistPanel": true
-        ]
-        postJSON(urlString: "\(musicBaseURL)/next?prettyPrint=false", body: body, headers: webRemixHeaders()) { json, _ in
+        // RDAMVM<videoId> is YouTube Music's radio playlist ID (returns ~50 similar tracks for infinite autoplay!)
+        postMusicWithFallback(endpoint: "next", bodyBuilder: { anon in
+            [
+                "context": self.webRemixContext(anonymous: anon),
+                "videoId": videoId,
+                "playlistId": "RDAMVM\(videoId)",
+                "isAudioOnly": true,
+                "enablePersistentPlaylistPanel": true
+            ]
+        }) { json, _ in
             guard let json = json else {
                 DispatchQueue.main.async { completion([]) }
                 return

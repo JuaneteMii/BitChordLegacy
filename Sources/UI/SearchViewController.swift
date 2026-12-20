@@ -20,6 +20,17 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UITable
         setupUI()
         NotificationCenter.default.addObserver(self, selector: #selector(reloadTable), name: .playerStateDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(applyLanguage), name: .languageDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: .themeDidChange, object: nil)
+    }
+
+    @objc private func applyTheme() {
+        view.backgroundColor = Theme.background
+        tableView.backgroundColor = Theme.background
+        tableView.separatorColor = Theme.separator
+        searchBar.barStyle = Theme.isLight ? .default : .black
+        spinner.style = Theme.isLight ? .gray : .whiteLarge
+        emptyLabel.textColor = Theme.textSecondary
+        tableView.reloadData()
     }
 
     @objc private func applyLanguage() {

@@ -108,8 +108,8 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private func styleMoodButtons() {
         for (idx, btn) in moodButtons.enumerated() {
             let active = (idx == selectedMoodIndex)
-            btn.backgroundColor = active ? UIColor.white : Theme.surface
-            btn.setTitleColor(active ? UIColor.black : Theme.textPrimary, for: .normal)
+            btn.backgroundColor = active ? Theme.accent : Theme.surface
+            btn.setTitleColor(active ? UIColor.white : Theme.textPrimary, for: .normal)
         }
     }
 
