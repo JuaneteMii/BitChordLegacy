@@ -27,6 +27,24 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     private let lyricsBottomTapZone = UIView()
     private var transportStackRef: UIStackView?
     private var bottomBarRef: UIStackView?
+    private var routePickerRef: AVRoutePickerView?
+    private let legacyDimView = UIView()
+    private let legacyCardView = UIView()
+
+    private var isLegacyPlayer: Bool {
+        return LibraryStore.shared.legacyPlayerStyle
+    }
+
+    private var isUsingLegacyChrome: Bool {
+        return isLegacyPlayer && (mode != .lyrics)
+    }
+
+    private var usesCustomIOS12Card: Bool {
+        if #available(iOS 13.0, *) {
+            return false
+        }
+        return isLegacyPlayer && !isPad
+    }
 
     // Ambient BitChord / Apple Music radial mesh backdrop (4 luminous color blobs sampled from artwork)
     private let meshBackdrop = ArtworkMeshBackdropView()
@@ -84,7 +102,8 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     private let queueToggleButton = UIButton(type: .system)
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
-        return .lightContent
+        if usesCustomIOS12Card { return .lightContent }
+        return (isUsingLegacyChrome && Theme.isLight) ? .default : .lightContent
     }
 
     private var isPad: Bool {
@@ -102,6 +121,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         observePlayer()
         refreshPlayerState()
         refreshTime()
+        applyLegacyPlayerStyling(animated: false)
         if isPad {
             updateOverlayVisibility()
         }
@@ -414,6 +434,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         routePicker.translatesAutoresizingMaskIntoConstraints = false
         routePicker.tintColor = UIColor(white: 1.0, alpha: 0.72)
         routePicker.activeTintColor = Theme.accent
+        self.routePickerRef = routePicker
         routePickerContainer.addSubview(routePicker)
         NSLayoutConstraint.activate([
             routePicker.centerXAnchor.constraint(equalTo: routePickerContainer.centerXAnchor),
@@ -437,22 +458,54 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         self.transportStackRef = transportStack
         self.bottomBarRef = bottomBar
 
+        if usesCustomIOS12Card {
+            view.backgroundColor = .clear
+            legacyDimView.translatesAutoresizingMaskIntoConstraints = false
+            legacyDimView.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+            let dimTap = UITapGestureRecognizer(target: self, action: #selector(handleDismiss))
+            legacyDimView.addGestureRecognizer(dimTap)
+
+            legacyCardView.translatesAutoresizingMaskIntoConstraints = false
+            legacyCardView.clipsToBounds = true
+            legacyCardView.layer.cornerRadius = 14
+            legacyCardView.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+
+            view.insertSubview(legacyDimView, at: 0)
+            view.insertSubview(legacyCardView, aboveSubview: legacyDimView)
+            NSLayoutConstraint.activate([
+                legacyDimView.topAnchor.constraint(equalTo: view.topAnchor),
+                legacyDimView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+                legacyDimView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                legacyDimView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+
+                legacyCardView.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+                legacyCardView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+                legacyCardView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                legacyCardView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+            ])
+            meshBackdrop.removeFromSuperview()
+            legacyCardView.addSubview(meshBackdrop)
+            vignetteLayer.removeFromSuperlayer()
+            legacyCardView.layer.addSublayer(vignetteLayer)
+        }
+
+        let hostView = usesCustomIOS12Card ? legacyCardView : view!
         for v in [grabberPill, compactHeader, artworkContainer, queueHeaderBar, lyricsContainerView, emptyOverlayLabel,
                   lyricsBottomTapZone, trackInfoStack, progressSlider, elapsedLabel, qualityPillButton, remainingLabel,
                   transportStack, loadingSpinner, volumeView, bottomBar] as [UIView] {
-            view.addSubview(v)
+            hostView.addSubview(v)
         }
         if isPad {
-            view.addSubview(routePickerContainer)
+            hostView.addSubview(routePickerContainer)
         }
 
-        let safe = view.safeAreaLayoutGuide
+        let safe = usesCustomIOS12Card ? legacyCardView.safeAreaLayoutGuide : view.safeAreaLayoutGuide
         // Common constraints
         NSLayoutConstraint.activate([
-            meshBackdrop.topAnchor.constraint(equalTo: view.topAnchor),
-            meshBackdrop.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            meshBackdrop.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            meshBackdrop.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            meshBackdrop.topAnchor.constraint(equalTo: hostView.topAnchor),
+            meshBackdrop.bottomAnchor.constraint(equalTo: hostView.bottomAnchor),
+            meshBackdrop.leadingAnchor.constraint(equalTo: hostView.leadingAnchor),
+            meshBackdrop.trailingAnchor.constraint(equalTo: hostView.trailingAnchor),
 
             grabberPill.topAnchor.constraint(equalTo: safe.topAnchor, constant: 10),
             grabberPill.centerXAnchor.constraint(equalTo: safe.centerXAnchor),
@@ -572,7 +625,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         } else {
             // iPhone Portrait Apple Music Layout
             let artworkStage = UILayoutGuide()
-            view.addLayoutGuide(artworkStage)
+            hostView.addLayoutGuide(artworkStage)
             let preferredArtWidth = artworkContainer.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -52)
             preferredArtWidth.priority = UILayoutPriority(999)
 
@@ -646,10 +699,10 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 lyricsContainerView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -16),
                 toSlider,
 
-                lyricsBottomTapZone.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-                lyricsBottomTapZone.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                lyricsBottomTapZone.leadingAnchor.constraint(equalTo: hostView.leadingAnchor),
+                lyricsBottomTapZone.trailingAnchor.constraint(equalTo: hostView.trailingAnchor),
                 lyricsBottomTapZone.topAnchor.constraint(equalTo: progressSlider.topAnchor, constant: -8),
-                lyricsBottomTapZone.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+                lyricsBottomTapZone.bottomAnchor.constraint(equalTo: hostView.bottomAnchor),
 
                 trackInfoStack.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 26),
                 trackInfoStack.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -26),
@@ -693,6 +746,88 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         NotificationCenter.default.addObserver(self, selector: #selector(refreshPlayerState), name: .playerStateDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshTime), name: .playerTimeDidUpdate, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(refreshPlayerState), name: .libraryDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleThemeDidChange), name: .themeDidChange, object: nil)
+    }
+
+    @objc private func handleThemeDidChange() {
+        applyLegacyPlayerStyling(animated: true)
+    }
+
+    /// Applies the classic Apple Music iOS 13 solid white/dark card look in Artwork & Queue modes,
+    /// while smoothly revealing the dynamic colored ambient backdrop when switching to Lyrics!
+    private func applyLegacyPlayerStyling(animated: Bool) {
+        let legacy = isUsingLegacyChrome
+        let light = Theme.isLight
+        let hostView = usesCustomIOS12Card ? legacyCardView : view!
+
+        let solidBg: UIColor = light ? .white : UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1.0)
+        let primaryInk: UIColor = legacy ? (light ? .black : .white) : .white
+        let secondaryInk: UIColor = legacy ? (light ? UIColor(white: 0.50, alpha: 1.0) : UIColor(white: 0.62, alpha: 1.0)) : UIColor(white: 1.0, alpha: 0.62)
+        let artistInk: UIColor = legacy ? Theme.accent : UIColor(white: 1.0, alpha: 0.72)
+        let circleBg: UIColor = legacy
+            ? (light ? UIColor(red: 0.97, green: 0.92, blue: 0.93, alpha: 1.0) : UIColor(white: 1.0, alpha: 0.12))
+            : UIColor(white: 1.0, alpha: 0.14)
+        let moreInk: UIColor = legacy ? Theme.accent : .white
+        let bottomIdleInk: UIColor = legacy ? Theme.accent : UIColor(white: 1.0, alpha: 0.72)
+
+        let applyBlock = {
+            hostView.backgroundColor = legacy ? solidBg : Theme.background
+            self.meshBackdrop.alpha = legacy ? 0.0 : 1.0
+            self.vignetteLayer.opacity = legacy ? 0.0 : 1.0
+
+            self.grabberPill.backgroundColor = legacy
+                ? (light ? UIColor(white: 0.80, alpha: 1.0) : UIColor(white: 1.0, alpha: 0.25))
+                : UIColor(white: 1.0, alpha: 0.32)
+
+            self.titleLabel.textColor = primaryInk
+            self.artistLabel.textColor = artistInk
+            self.compactTitle.textColor = primaryInk
+            self.compactArtist.textColor = artistInk
+
+            self.favoriteButton.backgroundColor = circleBg
+            self.moreCircleButton.backgroundColor = circleBg
+            self.moreCircleButton.tintColor = moreInk
+            self.compactMoreButton.backgroundColor = circleBg
+            self.compactMoreButton.tintColor = moreInk
+
+            self.prevButton.tintColor = primaryInk
+            self.playPauseButton.tintColor = primaryInk
+            self.nextButton.tintColor = primaryInk
+            self.loadingSpinner.color = primaryInk
+
+            self.elapsedLabel.textColor = secondaryInk
+            self.remainingLabel.textColor = secondaryInk
+            self.progressSlider.minimumTrackTintColor = legacy
+                ? (light ? UIColor(white: 0.52, alpha: 1.0) : UIColor(white: 0.74, alpha: 1.0))
+                : UIColor(white: 1.0, alpha: 0.90)
+            self.progressSlider.maximumTrackTintColor = legacy
+                ? (light ? UIColor(white: 0.88, alpha: 1.0) : UIColor(white: 1.0, alpha: 0.20))
+                : UIColor(white: 1.0, alpha: 0.25)
+
+            self.qualityPillButton.backgroundColor = legacy
+                ? (light ? UIColor(white: 0.94, alpha: 1.0) : UIColor(white: 1.0, alpha: 0.12))
+                : UIColor(white: 1.0, alpha: 0.14)
+
+            self.volumeView.tintColor = legacy
+                ? (light ? UIColor(white: 0.52, alpha: 1.0) : UIColor(white: 0.75, alpha: 1.0))
+                : UIColor(white: 1.0, alpha: 0.85)
+
+            self.routePickerRef?.tintColor = bottomIdleInk
+            self.lyricsToggleButton.backgroundColor = (self.mode == .lyrics) ? UIColor.white : .clear
+            self.lyricsToggleButton.tintColor = (self.mode == .lyrics) ? .black : bottomIdleInk
+            self.queueToggleButton.backgroundColor = (self.mode == .queue) ? (legacy ? Theme.accent : UIColor.white) : .clear
+            self.queueToggleButton.tintColor = (self.mode == .queue) ? (legacy ? .white : .black) : bottomIdleInk
+
+            self.queueTitleLabel.textColor = primaryInk
+            self.artworkContainer.layer.shadowOpacity = legacy ? (light ? 0.22 : 0.45) : 0.55
+        }
+
+        if animated && !LibraryStore.shared.reduceAnimations {
+            UIView.animate(withDuration: 0.30, animations: applyBlock)
+        } else {
+            applyBlock()
+        }
+        setNeedsStatusBarAppearanceUpdate()
     }
 
     @objc private func refreshPlayerState() {
@@ -706,33 +841,45 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
 
         let badge = pm.activeQualityLabel.isEmpty ? "AAC" : pm.activeQualityLabel.uppercased()
         qualityPillButton.setTitle(badge, for: .normal)
-        let pillColor = pm.isLosslessActive || pm.isUsingExternalAudio ? Theme.losslessBadge : UIColor(white: 1.0, alpha: 0.92)
+        let pillColor = pm.isLosslessActive || pm.isUsingExternalAudio
+            ? Theme.losslessBadge
+            : (isUsingLegacyChrome ? Theme.textSecondary : UIColor(white: 1.0, alpha: 0.92))
         qualityPillButton.setTitleColor(pillColor, for: .normal)
         qualityPillButton.isHidden = !LibraryStore.shared.showTechnicalSpecs
         volumeView.isHidden = LibraryStore.shared.hideVolumeBar
 
         let isFav = LibraryStore.shared.isFavorite(track)
-        favoriteButton.setImage(IconFactory.image(isFav ? .heartFilled : .heart, size: 16, color: isFav ? Theme.accent : .white), for: .normal)
-        favoriteButton.tintColor = isFav ? Theme.accent : .white
+        let favIdleInk: UIColor = isUsingLegacyChrome ? Theme.accent : .white
+        favoriteButton.setImage(IconFactory.image(isFav ? .heartFilled : .heart, size: 16, color: isFav ? Theme.accent : favIdleInk), for: .normal)
+        favoriteButton.tintColor = isFav ? Theme.accent : favIdleInk
 
+        let transportInk: UIColor = isUsingLegacyChrome ? (Theme.isLight ? .black : .white) : .white
         if pm.isLoading {
             playPauseButton.isHidden = true
             loadingSpinner.startAnimating()
         } else {
             loadingSpinner.stopAnimating()
             playPauseButton.isHidden = false
-            playPauseButton.setImage(IconFactory.image(pm.isPlaying ? .pause : .play, size: 50, color: .white), for: .normal)
+            playPauseButton.setImage(IconFactory.image(pm.isPlaying ? .pause : .play, size: 50, color: transportInk), for: .normal)
+            playPauseButton.tintColor = transportInk
         }
 
-        shufflePill.backgroundColor = pm.isShuffleEnabled ? UIColor.white : UIColor(white: 1.0, alpha: 0.14)
-        shufflePill.tintColor = pm.isShuffleEnabled ? .black : .white
+        let pillIdleBg: UIColor = isUsingLegacyChrome
+            ? (Theme.isLight ? UIColor(white: 0.93, alpha: 1.0) : UIColor(white: 1.0, alpha: 0.14))
+            : UIColor(white: 1.0, alpha: 0.14)
+        let pillActiveBg: UIColor = isUsingLegacyChrome ? Theme.accent : UIColor.white
+        let pillActiveInk: UIColor = isUsingLegacyChrome ? .white : .black
+        let pillIdleInk: UIColor = isUsingLegacyChrome ? Theme.accent : .white
 
-        repeatPill.backgroundColor = (pm.repeatMode != .off) ? UIColor.white : UIColor(white: 1.0, alpha: 0.14)
-        repeatPill.tintColor = (pm.repeatMode == .one) ? Theme.accent : (pm.repeatMode == .all ? .black : .white)
+        shufflePill.backgroundColor = pm.isShuffleEnabled ? pillActiveBg : pillIdleBg
+        shufflePill.tintColor = pm.isShuffleEnabled ? pillActiveInk : pillIdleInk
+
+        repeatPill.backgroundColor = (pm.repeatMode != .off) ? pillActiveBg : pillIdleBg
+        repeatPill.tintColor = (pm.repeatMode == .one) ? (isUsingLegacyChrome ? .white : Theme.accent) : (pm.repeatMode == .all ? pillActiveInk : pillIdleInk)
 
         let autoOn = LibraryStore.shared.autoplayEnabled
-        autoplayPill.backgroundColor = autoOn ? UIColor.white : UIColor(white: 1.0, alpha: 0.14)
-        autoplayPill.setTitleColor(autoOn ? .black : .white, for: .normal)
+        autoplayPill.backgroundColor = autoOn ? pillActiveBg : pillIdleBg
+        autoplayPill.setTitleColor(autoOn ? pillActiveInk : pillIdleInk, for: .normal)
 
         // Apple Music spring scale on artwork (respects Reduce Animations)
         let targetTransform = pm.isPlaying ? CGAffineTransform.identity : CGAffineTransform(scaleX: 0.80, y: 0.80)
@@ -926,6 +1073,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         } else {
             emptyOverlayLabel.isHidden = true
         }
+        applyLegacyPlayerStyling(animated: true)
     }
 
     private func formatTime(_ sec: TimeInterval) -> String {

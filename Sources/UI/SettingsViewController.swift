@@ -87,7 +87,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case 1: return 4
         case 2: return AudioQualityPreference.allCases.count
         case 3: return 1 + LibraryStore.shared.externalSources.count + 1
-        case 4: return AppAppearanceMode.allCases.count + 5
+        case 4: return AppAppearanceMode.allCases.count + 6
         case 5: return 3
         case 6: return AppLanguage.allCases.count
         case 7: return 1
@@ -258,11 +258,16 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 cell.detailTextLabel?.text = L10n.t("Keep focus on the current lyric line", "Mantiene el foco en la línea actual")
                 toggle.isOn = LibraryStore.shared.dimInactiveLyrics
                 toggle.addTarget(self, action: #selector(handleToggleDimLyrics(_:)), for: .valueChanged)
-            default:
+            case 4:
                 cell.textLabel?.text = L10n.t("Reduce Animations", "Reducir animaciones")
                 cell.detailTextLabel?.text = L10n.t("Static backdrop in player for older devices", "Detiene las animaciones del fondo del reproductor")
                 toggle.isOn = LibraryStore.shared.reduceAnimations
                 toggle.addTarget(self, action: #selector(handleToggleReduceAnimations(_:)), for: .valueChanged)
+            default:
+                cell.textLabel?.text = L10n.t("Legacy Player (iOS 13)", "Reproductor heredado (iOS 13)")
+                cell.detailTextLabel?.text = L10n.t("Classic white/dark card sheet; color backdrop only in Lyrics", "Ventana clásica blanca/oscura; fondo de color solo en Letras")
+                toggle.isOn = LibraryStore.shared.legacyPlayerStyle
+                toggle.addTarget(self, action: #selector(handleToggleLegacyPlayer(_:)), for: .valueChanged)
             }
             cell.accessoryView = toggle
             return cell
@@ -316,7 +321,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         cell.detailTextLabel?.textColor = Theme.textSecondary
         if indexPath.row == 0 {
             cell.textLabel?.text = "BitChord Legacy"
-            cell.detailTextLabel?.text = "v2.4.2 (iOS 12+)"
+            cell.detailTextLabel?.text = "v2.5.0 (iOS 12+)"
         } else {
             cell.textLabel?.text = L10n.t("System Version", "Versión del sistema")
             cell.detailTextLabel?.text = "iOS \(UIDevice.current.systemVersion)"
@@ -430,6 +435,10 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
     @objc private func handleToggleReduceAnimations(_ sender: UISwitch) {
         LibraryStore.shared.reduceAnimations = sender.isOn
+    }
+
+    @objc private func handleToggleLegacyPlayer(_ sender: UISwitch) {
+        LibraryStore.shared.legacyPlayerStyle = sender.isOn
     }
 
     private func exportBackupJSON() {

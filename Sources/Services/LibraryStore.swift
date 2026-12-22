@@ -37,6 +37,7 @@ final class LibraryStore {
         var swipeToPlayNext: Bool?
         var noRepeatInSession: Bool?
         var showQueueHistory: Bool?
+        var legacyPlayerStyle: Bool?
         var playCounts: [String: Int]?
         var artistPlayCounts: [String: Int]?
         var playedTracksCache: [String: Track]?
@@ -102,6 +103,9 @@ final class LibraryStore {
     var showQueueHistory: Bool = false {
         didSet { save() }
     }
+    var legacyPlayerStyle: Bool = false {
+        didSet { save() }
+    }
     private(set) var originalAudioTrackIDs = Set<String>()
     private(set) var playCounts: [String: Int] = [:]
     private(set) var artistPlayCounts: [String: Int] = [:]
@@ -142,6 +146,7 @@ final class LibraryStore {
         swipeToPlayNext = state.swipeToPlayNext ?? true
         noRepeatInSession = state.noRepeatInSession ?? true
         showQueueHistory = state.showQueueHistory ?? false
+        legacyPlayerStyle = state.legacyPlayerStyle ?? false
         playCounts = state.playCounts ?? [:]
         artistPlayCounts = state.artistPlayCounts ?? [:]
         playedTracksCache = state.playedTracksCache ?? [:]
@@ -169,6 +174,7 @@ final class LibraryStore {
             swipeToPlayNext: swipeToPlayNext,
             noRepeatInSession: noRepeatInSession,
             showQueueHistory: showQueueHistory,
+            legacyPlayerStyle: legacyPlayerStyle,
             playCounts: playCounts,
             artistPlayCounts: artistPlayCounts,
             playedTracksCache: playedTracksCache,
@@ -276,6 +282,7 @@ final class LibraryStore {
         swipeToPlayNext = state.swipeToPlayNext ?? true
         noRepeatInSession = state.noRepeatInSession ?? true
         showQueueHistory = state.showQueueHistory ?? false
+        legacyPlayerStyle = state.legacyPlayerStyle ?? false
         playCounts = state.playCounts ?? [:]
         artistPlayCounts = state.artistPlayCounts ?? [:]
         playedTracksCache = state.playedTracksCache ?? [:]

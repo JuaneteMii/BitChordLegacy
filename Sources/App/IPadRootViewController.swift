@@ -60,7 +60,7 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
         miniPlayer.translatesAutoresizingMaskIntoConstraints = false
         miniPlayer.onTap = { [weak self] in
             let nowPlaying = NowPlayingViewController()
-            nowPlaying.modalPresentationStyle = .fullScreen
+            nowPlaying.modalPresentationStyle = LibraryStore.shared.legacyPlayerStyle ? .pageSheet : .fullScreen
             self?.present(nowPlaying, animated: true)
         }
 

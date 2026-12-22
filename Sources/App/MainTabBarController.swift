@@ -78,7 +78,15 @@ final class MainTabBarController: UITabBarController {
         miniPlayer.translatesAutoresizingMaskIntoConstraints = false
         miniPlayer.onTap = { [weak self] in
             let nowPlaying = NowPlayingViewController()
-            nowPlaying.modalPresentationStyle = .fullScreen
+            if LibraryStore.shared.legacyPlayerStyle {
+                if #available(iOS 13.0, *) {
+                    nowPlaying.modalPresentationStyle = .pageSheet
+                } else {
+                    nowPlaying.modalPresentationStyle = .overFullScreen
+                }
+            } else {
+                nowPlaying.modalPresentationStyle = .fullScreen
+            }
             self?.present(nowPlaying, animated: true)
         }
 
