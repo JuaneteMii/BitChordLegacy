@@ -1,9 +1,76 @@
 import UIKit
 
+/// Classic Apple Music iOS 12 / 13 clean Library screen:
+/// - Clean white/black `.plain` list of red category links (Playlists, Artists, Albums, Songs, History, Downloaded)
+/// - Followed by a bold "Recently Added" 2-column square cover-art grid (3-4 columns on iPad).
 final class LibraryViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
-    private let tableView = UITableView(frame: .zero, style: .grouped)
+    private let tableView = UITableView(frame: .zero, style: .plain)
     private let refreshControl = UIRefreshControl()
     private var accountLibrary = AccountLibraryData(playlists: [], albums: [], artists: [], likedSongs: [], history: [])
+
+    private enum CategoryRow: Int, CaseIterable {
+        case playlists
+        case artists
+        case albums
+        case songs
+        case history
+        case downloaded
+
+        var title: String {
+            switch self {
+            case .playlists: return L10n.t("Playlists", "Listas")
+            case .artists: return L10n.t("Artists", "Artistas")
+            case .albums: return L10n.t("Albums", "Álbumes")
+            case .songs: return L10n.t("Songs", "Canciones")
+            case .history: return L10n.t("History", "Historial")
+            case .downloaded: return L10n.t("Downloaded", "Descargadas")
+            }
+        }
+    }
+
+    private enum RecentItem {
+        case collection(MusicCollection)
+        case track(Track)
+
+        var title: String {
+            switch self {
+            case .collection(let c): return c.title
+            case .track(let t): return t.title
+            }
+        }
+
+        var subtitle: String {
+            switch self {
+            case .collection(let c): return c.subtitle
+            case .track(let t): return t.artist
+            }
+        }
+
+        var artworkURL: URL? {
+            switch self {
+            case .collection(let c): return c.artworkURL
+            case .track(let t): return t.highResArtworkURL ?? t.artworkURL
+            }
+        }
+    }
+
+    private var recentItems: [RecentItem] {
+        var items: [RecentItem] = []
+        var seenIDs = Set<String>()
+        for alb in accountLibrary.albums.prefix(6) {
+            if seenIDs.insert("c:\(alb.id)").inserted { items.append(.collection(alb)) }
+        }
+        for pl in accountLibrary.playlists.prefix(6) {
+            if seenIDs.insert("c:\(pl.id)").inserted { items.append(.collection(pl)) }
+        }
+        for tr in LibraryStore.shared.recentlyPlayed.prefix(12) {
+            if seenIDs.insert("t:\(tr.id)").inserted { items.append(.track(tr)) }
+        }
+        for tr in accountLibrary.likedSongs.prefix(8) {
+            if seenIDs.insert("t:\(tr.id)").inserted { items.append(.track(tr)) }
+        }
+        return Array(items.prefix(16))
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -21,10 +88,12 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = Theme.background
         tableView.separatorColor = Theme.separator
+        tableView.separatorInset = UIEdgeInsets(top: 0, left: 20, bottom: 0, right: 0)
         tableView.dataSource = self
         tableView.delegate = self
         tableView.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: 96, right: 0)
-        tableView.register(TrackTableViewCell.self, forCellReuseIdentifier: TrackTableViewCell.reuseId)
+        tableView.tableFooterView = UIView()
+        tableView.register(LibraryRecentGridTableCell.self, forCellReuseIdentifier: LibraryRecentGridTableCell.reuseId)
 
         refreshControl.tintColor = Theme.accent
         refreshControl.addTarget(self, action: #selector(loadAccountLibrary), for: .valueChanged)
@@ -68,8 +137,8 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
 
     @objc private func handleCreatePlaylist() {
         let alert = UIAlertController(
-            title: L10n.t("New Playlist", "Nueva Playlist"),
-            message: L10n.t("Enter a name for your local playlist", "Escribe un nombre para tu playlist local"),
+            title: L10n.t("New Playlist", "Nueva Lista"),
+            message: L10n.t("Enter a name for your local playlist", "Escribe un nombre para tu lista local"),
             preferredStyle: .alert
         )
         alert.addTextField { $0.placeholder = L10n.t("My Favorites", "Mis favoritas") }
@@ -82,226 +151,440 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
         present(alert, animated: true)
     }
 
-    // MARK: - Dynamic Sections
-
-    private enum SectionKind {
-        case smartLocal
-        case ytMusicSmart
-        case ytPlaylists
-        case ytAlbums
-        case ytArtists
-        case localPlaylists
-        case recent
-    }
-
-    private var activeSections: [SectionKind] {
-        var s: [SectionKind] = [.smartLocal]
-        if AuthStore.shared.isSignedIn {
-            if !accountLibrary.likedSongs.isEmpty || !accountLibrary.history.isEmpty {
-                s.append(.ytMusicSmart)
-            }
-            if !accountLibrary.playlists.isEmpty { s.append(.ytPlaylists) }
-            if !accountLibrary.albums.isEmpty { s.append(.ytAlbums) }
-            if !accountLibrary.artists.isEmpty { s.append(.ytArtists) }
-        }
-        s.append(.localPlaylists)
-        if !LibraryStore.shared.recentlyPlayed.isEmpty {
-            s.append(.recent)
-        }
-        return s
-    }
+    // MARK: - UITableViewDataSource / Delegate
 
     func numberOfSections(in tableView: UITableView) -> Int {
-        return activeSections.count
-    }
-
-    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        switch activeSections[section] {
-        case .smartLocal: return L10n.t("Your Collection", "Tu colección")
-        case .ytMusicSmart: return "YouTube Music"
-        case .ytPlaylists: return L10n.t("YouTube Music Playlists", "Playlists de YouTube Music")
-        case .ytAlbums: return L10n.t("Saved Albums", "Álbumes guardados")
-        case .ytArtists: return L10n.t("Subscribed Artists", "Artistas")
-        case .localPlaylists: return L10n.t("Local Playlists", "Playlists locales")
-        case .recent: return L10n.t("Recently Played", "Escuchado recientemente")
-        }
-    }
-
-    func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
-        if let header = view as? UITableViewHeaderFooterView {
-            header.textLabel?.textColor = Theme.textPrimary
-            header.textLabel?.font = UIFont.systemFont(ofSize: 16, weight: .bold)
-        }
+        return recentItems.isEmpty ? 1 : 2
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        switch activeSections[section] {
-        case .smartLocal: return 2
-        case .ytMusicSmart: return 2
-        case .ytPlaylists: return accountLibrary.playlists.count
-        case .ytAlbums: return accountLibrary.albums.count
-        case .ytArtists: return accountLibrary.artists.count
-        case .localPlaylists: return max(1, LibraryStore.shared.playlists.count)
-        case .recent: return LibraryStore.shared.recentlyPlayed.count
-        }
+        return section == 0 ? CategoryRow.allCases.count : 1
+    }
+
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard section == 1 else { return nil }
+        let container = UIView()
+        container.backgroundColor = Theme.background
+        let label = UILabel()
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.text = L10n.t("Recently Added", "Añadido recientemente")
+        label.font = UIFont.systemFont(ofSize: 22, weight: .bold)
+        label.textColor = Theme.textPrimary
+        container.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: 20),
+            label.trailingAnchor.constraint(equalTo: container.trailingAnchor, constant: -20),
+            label.topAnchor.constraint(equalTo: container.topAnchor, constant: 18),
+            label.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -8)
+        ])
+        return container
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        return section == 1 ? 54 : 0
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        switch activeSections[indexPath.section] {
-        case .smartLocal:
-            let cell = UITableViewCell(style: .value1, reuseIdentifier: "SmartCell")
-            cell.backgroundColor = Theme.surface
-            cell.textLabel?.textColor = Theme.textPrimary
-            cell.detailTextLabel?.textColor = Theme.textSecondary
+        if indexPath.section == 0 {
+            let row = CategoryRow.allCases[indexPath.row]
+            let cell = tableView.dequeueReusableCell(withIdentifier: "AppleCatCell")
+                ?? UITableViewCell(style: .default, reuseIdentifier: "AppleCatCell")
+            cell.backgroundColor = Theme.background
+            cell.textLabel?.text = row.title
+            cell.textLabel?.font = UIFont.systemFont(ofSize: 21, weight: .regular)
+            cell.textLabel?.textColor = Theme.accent
             cell.accessoryType = .disclosureIndicator
-            if indexPath.row == 0 {
-                cell.imageView?.image = IconFactory.image(.heartFilled, size: 22, color: Theme.accent)
-                cell.imageView?.tintColor = Theme.accent
-                cell.textLabel?.text = L10n.t("Favorites", "Favoritos")
-                cell.detailTextLabel?.text = "\(LibraryStore.shared.favorites.count)"
-            } else {
-                cell.imageView?.image = IconFactory.image(.download, size: 22, color: Theme.losslessBadge)
-                cell.imageView?.tintColor = Theme.losslessBadge
-                cell.textLabel?.text = L10n.t("Offline Downloads", "Descargas Offline")
-                cell.detailTextLabel?.text = "\(LibraryStore.shared.downloads.count)"
-            }
-            return cell
-
-        case .ytMusicSmart:
-            let cell = UITableViewCell(style: .value1, reuseIdentifier: "YTSmartCell")
-            cell.backgroundColor = Theme.surface
-            cell.textLabel?.textColor = Theme.textPrimary
-            cell.detailTextLabel?.textColor = Theme.textSecondary
-            cell.accessoryType = .disclosureIndicator
-            if indexPath.row == 0 {
-                cell.imageView?.image = IconFactory.image(.heartFilled, size: 22, color: Theme.accent)
-                cell.imageView?.tintColor = Theme.accent
-                cell.textLabel?.text = L10n.t("Liked Music (YT Music)", "Canciones que me gustan (YT)")
-                cell.detailTextLabel?.text = "\(accountLibrary.likedSongs.count)"
-            } else {
-                cell.imageView?.image = IconFactory.image(.musicNote, size: 22, color: Theme.accent)
-                cell.imageView?.tintColor = Theme.accent
-                cell.textLabel?.text = L10n.t("Listening History (YT Music)", "Historial (YouTube Music)")
-                cell.detailTextLabel?.text = "\(accountLibrary.history.count)"
-            }
-            return cell
-
-        case .ytPlaylists:
-            return collectionCell(accountLibrary.playlists[indexPath.row])
-
-        case .ytAlbums:
-            return collectionCell(accountLibrary.albums[indexPath.row])
-
-        case .ytArtists:
-            return collectionCell(accountLibrary.artists[indexPath.row])
-
-        case .localPlaylists:
-            let playlists = LibraryStore.shared.playlists
-            if playlists.isEmpty {
-                let cell = UITableViewCell(style: .default, reuseIdentifier: "EmptyPlaylist")
-                cell.backgroundColor = .clear
-                cell.textLabel?.text = L10n.t("Tap + above to create a playlist", "Toca + arriba para crear una playlist")
-                cell.textLabel?.textColor = Theme.textSecondary
-                cell.selectionStyle = .none
-                return cell
-            }
-            let pl = playlists[indexPath.row]
-            let cell = UITableViewCell(style: .value1, reuseIdentifier: "PlaylistCell")
-            cell.backgroundColor = Theme.surface
-            cell.textLabel?.text = pl.name
-            cell.textLabel?.textColor = Theme.textPrimary
-            cell.detailTextLabel?.text = "\(pl.tracks.count)"
-            cell.detailTextLabel?.textColor = Theme.textSecondary
-            cell.accessoryType = .disclosureIndicator
-            return cell
-
-        case .recent:
-            let track = LibraryStore.shared.recentlyPlayed[indexPath.row]
-            let cell = tableView.dequeueReusableCell(withIdentifier: TrackTableViewCell.reuseId, for: indexPath) as! TrackTableViewCell
-            cell.configure(with: track, isActive: AudioPlayerManager.shared.currentTrack?.id == track.id) { [weak self] in
-                guard let self = self else { return }
-                TrackMenuHelper.presentMenu(for: track, from: self)
-            }
             return cell
         }
-    }
 
-    private func collectionCell(_ col: MusicCollection) -> UITableViewCell {
-        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "YTColCell")
-        cell.backgroundColor = Theme.surface
-        cell.textLabel?.text = col.title
-        cell.textLabel?.textColor = Theme.textPrimary
-        cell.detailTextLabel?.text = col.subtitle
-        cell.detailTextLabel?.textColor = Theme.textSecondary
-        cell.accessoryType = .disclosureIndicator
+        let items = recentItems
+        let cell = tableView.dequeueReusableCell(withIdentifier: LibraryRecentGridTableCell.reuseId, for: indexPath) as! LibraryRecentGridTableCell
+        cell.separatorInset = UIEdgeInsets(top: 0, left: 9999, bottom: 0, right: 0)
+        cell.configure(
+            items: items.map { (title: $0.title, subtitle: $0.subtitle, artworkURL: $0.artworkURL) }
+        ) { [weak self] idx in
+            guard let self = self, idx < items.count else { return }
+            switch items[idx] {
+            case .collection(let col):
+                if col.kind == .artist {
+                    let vc = ArtistDetailViewController(browseId: col.id, name: col.title, artworkURL: col.artworkURL)
+                    self.navigationController?.pushViewController(vc, animated: true)
+                } else {
+                    self.navigationController?.pushViewController(CollectionDetailViewController(collection: col), animated: true)
+                }
+            case .track(let track):
+                let allTracks = items.compactMap { item -> Track? in
+                    if case .track(let t) = item { return t }
+                    return nil
+                }
+                AudioPlayerManager.shared.play(track: track, queue: allTracks.isEmpty ? [track] : allTracks)
+            }
+        }
         return cell
     }
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        return activeSections[indexPath.section] == .recent ? 64 : 52
+        if indexPath.section == 0 {
+            return 52
+        }
+        let cols: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 4 : 2
+        let count = CGFloat(recentItems.count)
+        let rows = max(1, ceil(count / cols))
+        let totalW = max(view.bounds.width, 320)
+        let horizontalPad: CGFloat = 20 * 2 + (cols - 1) * 16
+        let itemW = floor((totalW - horizontalPad) / cols)
+        let itemH = itemW + 46
+        return rows * itemH + (rows - 1) * 16 + 24
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        switch activeSections[indexPath.section] {
-        case .smartLocal:
-            if indexPath.row == 0 {
-                let vc = CollectionDetailViewController(title: L10n.t("Favorites", "Favoritos"), tracks: LibraryStore.shared.favorites)
-                navigationController?.pushViewController(vc, animated: true)
-            } else {
-                let tracks = LibraryStore.shared.downloads.map { $0.track }
-                let vc = CollectionDetailViewController(title: L10n.t("Offline Downloads", "Descargas Offline"), tracks: tracks)
-                navigationController?.pushViewController(vc, animated: true)
-            }
-
-        case .ytMusicSmart:
-            if indexPath.row == 0 {
-                let vc = CollectionDetailViewController(title: L10n.t("Liked Music", "Canciones que me gustan"), tracks: accountLibrary.likedSongs)
-                navigationController?.pushViewController(vc, animated: true)
-            } else {
-                let vc = CollectionDetailViewController(title: L10n.t("YouTube Music History", "Historial de YouTube Music"), tracks: accountLibrary.history)
-                navigationController?.pushViewController(vc, animated: true)
-            }
-
-        case .ytPlaylists:
-            let col = accountLibrary.playlists[indexPath.row]
-            navigationController?.pushViewController(CollectionDetailViewController(collection: col), animated: true)
-
-        case .ytAlbums:
-            let col = accountLibrary.albums[indexPath.row]
-            navigationController?.pushViewController(CollectionDetailViewController(collection: col), animated: true)
-
-        case .ytArtists:
-            let col = accountLibrary.artists[indexPath.row]
-            let vc = ArtistDetailViewController(browseId: col.id, name: col.title, artworkURL: col.artworkURL)
+        guard indexPath.section == 0 else { return }
+        switch CategoryRow.allCases[indexPath.row] {
+        case .playlists:
+            let vc = LibraryCollectionListViewController(
+                title: L10n.t("Playlists", "Listas"),
+                collections: accountLibrary.playlists,
+                localPlaylists: LibraryStore.shared.playlists,
+                isArtists: false
+            )
             navigationController?.pushViewController(vc, animated: true)
 
-        case .localPlaylists:
-            let playlists = LibraryStore.shared.playlists
-            guard indexPath.row < playlists.count else { return }
-            let pl = playlists[indexPath.row]
+        case .artists:
+            let vc = LibraryCollectionListViewController(
+                title: L10n.t("Artists", "Artistas"),
+                collections: accountLibrary.artists,
+                localPlaylists: [],
+                isArtists: true
+            )
+            navigationController?.pushViewController(vc, animated: true)
+
+        case .albums:
+            let vc = LibraryCollectionListViewController(
+                title: L10n.t("Albums", "Álbumes"),
+                collections: accountLibrary.albums,
+                localPlaylists: [],
+                isArtists: false
+            )
+            navigationController?.pushViewController(vc, animated: true)
+
+        case .songs:
+            var combined = LibraryStore.shared.favorites
+            let existing = Set(combined.map { $0.id })
+            for t in accountLibrary.likedSongs where !existing.contains(t.id) {
+                combined.append(t)
+            }
+            let vc = CollectionDetailViewController(title: L10n.t("Songs", "Canciones"), tracks: combined)
+            navigationController?.pushViewController(vc, animated: true)
+
+        case .history:
+            var combined = LibraryStore.shared.recentlyPlayed
+            let existing = Set(combined.map { $0.id })
+            for t in accountLibrary.history where !existing.contains(t.id) {
+                combined.append(t)
+            }
+            let vc = CollectionDetailViewController(title: L10n.t("History", "Historial"), tracks: combined)
+            navigationController?.pushViewController(vc, animated: true)
+
+        case .downloaded:
+            let tracks = LibraryStore.shared.downloads.map { $0.track }
+            let vc = CollectionDetailViewController(title: L10n.t("Downloaded", "Descargadas"), tracks: tracks)
+            navigationController?.pushViewController(vc, animated: true)
+        }
+    }
+}
+
+// MARK: - Apple Music-style Library Sub-list (Playlists / Artists / Albums WITH Cover Art)
+
+final class LibraryCollectionListViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+    private let screenTitle: String
+    private let collections: [MusicCollection]
+    private var localPlaylists: [UserPlaylist]
+    private let isArtists: Bool
+    private let tableView = UITableView(frame: .zero, style: .plain)
+
+    init(title: String, collections: [MusicCollection], localPlaylists: [UserPlaylist], isArtists: Bool) {
+        self.screenTitle = title
+        self.collections = collections
+        self.localPlaylists = localPlaylists
+        self.isArtists = isArtists
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = screenTitle
+        view.backgroundColor = Theme.background
+        navigationItem.largeTitleDisplayMode = .always
+
+        tableView.translatesAutoresizingMaskIntoConstraints = false
+        tableView.backgroundColor = Theme.background
+        tableView.separatorColor = Theme.separator
+        tableView.separatorInset = UIEdgeInsets(top: 0, left: 82, bottom: 0, right: 0)
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: 96, right: 0)
+        tableView.tableFooterView = UIView()
+        tableView.register(LibraryArtRowCell.self, forCellReuseIdentifier: LibraryArtRowCell.reuseId)
+
+        view.addSubview(tableView)
+        NSLayoutConstraint.activate([
+            tableView.topAnchor.constraint(equalTo: view.topAnchor),
+            tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        ])
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        return max(1, localPlaylists.count + collections.count)
+    }
+
+    func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
+        return (localPlaylists.isEmpty && collections.isEmpty) ? 64 : 72
+    }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if localPlaylists.isEmpty && collections.isEmpty {
+            let cell = UITableViewCell(style: .default, reuseIdentifier: "EmptyLibCell")
+            cell.backgroundColor = Theme.background
+            cell.textLabel?.text = L10n.t("Nothing here yet. Sign in to YouTube Music in Settings to sync.", "Aún no hay nada aquí. Inicia sesión en Ajustes para sincronizar.")
+            cell.textLabel?.textColor = Theme.textSecondary
+            cell.textLabel?.numberOfLines = 0
+            cell.selectionStyle = .none
+            return cell
+        }
+
+        let cell = tableView.dequeueReusableCell(withIdentifier: LibraryArtRowCell.reuseId, for: indexPath) as! LibraryArtRowCell
+        if indexPath.row < localPlaylists.count {
+            let pl = localPlaylists[indexPath.row]
+            let art = pl.tracks.first?.highResArtworkURL ?? pl.tracks.first?.artworkURL
+            cell.configure(title: pl.name, subtitle: "\(pl.tracks.count) \(L10n.t("songs", "canciones"))", artworkURL: art, circular: false)
+        } else {
+            let col = collections[indexPath.row - localPlaylists.count]
+            cell.configure(title: col.title, subtitle: col.subtitle, artworkURL: col.artworkURL, circular: isArtists)
+        }
+        return cell
+    }
+
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        guard !(localPlaylists.isEmpty && collections.isEmpty) else { return }
+        if indexPath.row < localPlaylists.count {
+            let pl = localPlaylists[indexPath.row]
             navigationController?.pushViewController(CollectionDetailViewController(title: pl.name, tracks: pl.tracks), animated: true)
-
-        case .recent:
-            let tracks = LibraryStore.shared.recentlyPlayed
-            AudioPlayerManager.shared.play(track: tracks[indexPath.row], queue: tracks, startIndex: indexPath.row)
+        } else {
+            let col = collections[indexPath.row - localPlaylists.count]
+            if isArtists || col.kind == .artist {
+                let vc = ArtistDetailViewController(browseId: col.id, name: col.title, artworkURL: col.artworkURL)
+                navigationController?.pushViewController(vc, animated: true)
+            } else {
+                navigationController?.pushViewController(CollectionDetailViewController(collection: col), animated: true)
+            }
         }
     }
+}
 
-    func tableView(_ tableView: UITableView, canEditRowAt indexPath: IndexPath) -> Bool {
-        return activeSections[indexPath.section] == .localPlaylists && !LibraryStore.shared.playlists.isEmpty
+private final class LibraryArtRowCell: UITableViewCell {
+    static let reuseId = "LibraryArtRowCell"
+    private let artView = UIImageView()
+    private let titleLbl = UILabel()
+    private let subLbl = UILabel()
+    private var task: URLSessionDataTask?
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = Theme.background
+        accessoryType = .disclosureIndicator
+
+        artView.translatesAutoresizingMaskIntoConstraints = false
+        artView.contentMode = .scaleAspectFill
+        artView.clipsToBounds = true
+        artView.backgroundColor = Theme.surface
+
+        titleLbl.translatesAutoresizingMaskIntoConstraints = false
+        titleLbl.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        titleLbl.textColor = Theme.textPrimary
+
+        subLbl.translatesAutoresizingMaskIntoConstraints = false
+        subLbl.font = UIFont.systemFont(ofSize: 13, weight: .regular)
+        subLbl.textColor = Theme.textSecondary
+
+        contentView.addSubview(artView)
+        contentView.addSubview(titleLbl)
+        contentView.addSubview(subLbl)
+
+        NSLayoutConstraint.activate([
+            artView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 16),
+            artView.centerYAnchor.constraint(equalTo: contentView.centerYAnchor),
+            artView.widthAnchor.constraint(equalToConstant: 54),
+            artView.heightAnchor.constraint(equalToConstant: 54),
+
+            titleLbl.leadingAnchor.constraint(equalTo: artView.trailingAnchor, constant: 12),
+            titleLbl.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -12),
+            titleLbl.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 16),
+
+            subLbl.leadingAnchor.constraint(equalTo: titleLbl.leadingAnchor),
+            subLbl.trailingAnchor.constraint(equalTo: titleLbl.trailingAnchor),
+            subLbl.topAnchor.constraint(equalTo: titleLbl.bottomAnchor, constant: 3)
+        ])
     }
 
-    func tableView(_ tableView: UITableView, commit editingStyle: UITableViewCell.EditingStyle, forRowAt indexPath: IndexPath) {
-        if editingStyle == .delete && activeSections[indexPath.section] == .localPlaylists {
-            let pl = LibraryStore.shared.playlists[indexPath.row]
-            LibraryStore.shared.deletePlaylist(id: pl.id)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        task?.cancel()
+        artView.image = IconFactory.image(.musicNote, size: 22, color: Theme.textTertiary)
+    }
+
+    func configure(title: String, subtitle: String, artworkURL: URL?, circular: Bool) {
+        backgroundColor = Theme.background
+        titleLbl.textColor = Theme.textPrimary
+        subLbl.textColor = Theme.textSecondary
+        titleLbl.text = title
+        subLbl.text = subtitle
+        artView.layer.cornerRadius = circular ? 27 : 7
+        artView.image = IconFactory.image(.musicNote, size: 22, color: Theme.textTertiary)
+        task?.cancel()
+        task = ImageLoader.shared.load(artworkURL) { [weak self] img in
+            if let img = img { self?.artView.image = img }
         }
     }
+}
 
-    func tableView(_ tableView: UITableView, leadingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
-        guard activeSections[indexPath.section] == .recent,
-              indexPath.row < LibraryStore.shared.recentlyPlayed.count else { return nil }
-        return TrackMenuHelper.makeLeadingSwipeConfiguration(for: LibraryStore.shared.recentlyPlayed[indexPath.row])
+// MARK: - Apple Music 2-Column "Recently Added" Artwork Grid
+
+private final class LibraryRecentGridTableCell: UITableViewCell, UICollectionViewDataSource, UICollectionViewDelegate, UICollectionViewDelegateFlowLayout {
+    static let reuseId = "LibraryRecentGridTableCell"
+
+    private let collectionView: UICollectionView
+    private var items: [(title: String, subtitle: String, artworkURL: URL?)] = []
+    private var onSelect: ((Int) -> Void)?
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        let layout = UICollectionViewFlowLayout()
+        layout.scrollDirection = .vertical
+        layout.minimumLineSpacing = 16
+        layout.minimumInteritemSpacing = 16
+        layout.sectionInset = UIEdgeInsets(top: 4, left: 20, bottom: 16, right: 20)
+        collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+
+        backgroundColor = .clear
+        contentView.backgroundColor = .clear
+        selectionStyle = .none
+
+        collectionView.translatesAutoresizingMaskIntoConstraints = false
+        collectionView.backgroundColor = .clear
+        collectionView.isScrollEnabled = false
+        collectionView.dataSource = self
+        collectionView.delegate = self
+        collectionView.register(LibrarySquareCardCell.self, forCellWithReuseIdentifier: LibrarySquareCardCell.reuseId)
+
+        contentView.addSubview(collectionView)
+        NSLayoutConstraint.activate([
+            collectionView.topAnchor.constraint(equalTo: contentView.topAnchor),
+            collectionView.bottomAnchor.constraint(equalTo: contentView.bottomAnchor),
+            collectionView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            collectionView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(items: [(title: String, subtitle: String, artworkURL: URL?)], onSelect: @escaping (Int) -> Void) {
+        self.items = items
+        self.onSelect = onSelect
+        collectionView.reloadData()
+    }
+
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
+        return items.count
+    }
+
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let cell = collectionView.dequeueReusableCell(withReuseIdentifier: LibrarySquareCardCell.reuseId, for: indexPath) as! LibrarySquareCardCell
+        let item = items[indexPath.item]
+        cell.configure(title: item.title, subtitle: item.subtitle, artworkURL: item.artworkURL)
+        return cell
+    }
+
+    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout, sizeForItemAt indexPath: IndexPath) -> CGSize {
+        let cols: CGFloat = UIDevice.current.userInterfaceIdiom == .pad ? 4 : 2
+        let pad: CGFloat = 40 + (cols - 1) * 16
+        let w = floor((max(collectionView.bounds.width, 320) - pad) / cols)
+        return CGSize(width: w, height: w + 46)
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        onSelect?(indexPath.item)
+    }
+}
+
+private final class LibrarySquareCardCell: UICollectionViewCell {
+    static let reuseId = "LibrarySquareCardCell"
+
+    private let artView = UIImageView()
+    private let titleLbl = UILabel()
+    private let subLbl = UILabel()
+    private var task: URLSessionDataTask?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        artView.translatesAutoresizingMaskIntoConstraints = false
+        artView.contentMode = .scaleAspectFill
+        artView.clipsToBounds = true
+        artView.layer.cornerRadius = 8
+        artView.backgroundColor = Theme.surface
+
+        titleLbl.translatesAutoresizingMaskIntoConstraints = false
+        titleLbl.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
+        titleLbl.textColor = Theme.textPrimary
+
+        subLbl.translatesAutoresizingMaskIntoConstraints = false
+        subLbl.font = UIFont.systemFont(ofSize: 13, weight: .regular)
+        subLbl.textColor = Theme.textSecondary
+
+        contentView.addSubview(artView)
+        contentView.addSubview(titleLbl)
+        contentView.addSubview(subLbl)
+
+        NSLayoutConstraint.activate([
+            artView.topAnchor.constraint(equalTo: contentView.topAnchor),
+            artView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            artView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            artView.heightAnchor.constraint(equalTo: artView.widthAnchor),
+
+            titleLbl.topAnchor.constraint(equalTo: artView.bottomAnchor, constant: 6),
+            titleLbl.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            titleLbl.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+
+            subLbl.topAnchor.constraint(equalTo: titleLbl.bottomAnchor, constant: 2),
+            subLbl.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            subLbl.trailingAnchor.constraint(equalTo: contentView.trailingAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        task?.cancel()
+        artView.image = IconFactory.image(.musicNote, size: 32, color: Theme.textTertiary)
+    }
+
+    func configure(title: String, subtitle: String, artworkURL: URL?) {
+        titleLbl.textColor = Theme.textPrimary
+        subLbl.textColor = Theme.textSecondary
+        titleLbl.text = title
+        subLbl.text = subtitle
+        artView.image = IconFactory.image(.musicNote, size: 32, color: Theme.textTertiary)
+        task?.cancel()
+        task = ImageLoader.shared.load(artworkURL) { [weak self] img in
+            if let img = img { self?.artView.image = img }
+        }
     }
 }

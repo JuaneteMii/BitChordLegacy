@@ -16,6 +16,17 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     private var lyricsResult: LyricsResult?
     private var activeLyricIndex: Int = -1
     private var imageTask: URLSessionDataTask?
+    private var isLyricsControlsHidden = false
+    private var isUserScrollingLyrics = false
+    private var lyricsAutoHideTimer: Timer?
+    private var lyricsScrollResyncTimer: Timer?
+    private var overlayBottomToSliderConstraint: NSLayoutConstraint?
+    private var overlayBottomToSafeConstraint: NSLayoutConstraint?
+    private let lyricsOverlayMask = CAGradientLayer()
+    private let lyricsContainerView = UIView()
+    private let lyricsBottomTapZone = UIView()
+    private var transportStackRef: UIStackView?
+    private var bottomBarRef: UIStackView?
 
     // Ambient BitChord / Apple Music radial mesh backdrop (4 luminous color blobs sampled from artwork)
     private let meshBackdrop = ArtworkMeshBackdropView()
@@ -100,9 +111,12 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         super.viewDidLayoutSubviews()
         vignetteLayer.frame = view.bounds
         motionLayer?.frame = artworkImageView.bounds
+        lyricsOverlayMask.frame = lyricsContainerView.bounds
     }
 
     deinit {
+        lyricsAutoHideTimer?.invalidate()
+        lyricsScrollResyncTimer?.invalidate()
         stopAnimatedCover()
         NotificationCenter.default.removeObserver(self)
     }
@@ -179,6 +193,9 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         compactArtwork.clipsToBounds = true
         compactArtwork.layer.cornerRadius = 8
         compactArtwork.backgroundColor = Theme.surface
+        compactArtwork.isUserInteractionEnabled = true
+        let artTap = UITapGestureRecognizer(target: self, action: #selector(handleCompactArtworkTap))
+        compactArtwork.addGestureRecognizer(artTap)
 
         compactTitle.translatesAutoresizingMaskIntoConstraints = false
         compactTitle.font = UIFont.systemFont(ofSize: 16, weight: .bold)
@@ -246,7 +263,19 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         queueHeaderBar.addSubview(repeatPill)
         queueHeaderBar.addSubview(autoplayPill)
 
-        // 6. Lyrics / Queue Table
+        // 6. Lyrics / Queue Table inside a gradient-masked container
+        lyricsContainerView.translatesAutoresizingMaskIntoConstraints = false
+        lyricsContainerView.backgroundColor = .clear
+        lyricsContainerView.isHidden = true
+
+        lyricsOverlayMask.colors = [
+            UIColor.clear.cgColor,
+            UIColor.black.cgColor,
+            UIColor.black.cgColor,
+            UIColor.clear.cgColor
+        ]
+        lyricsOverlayMask.locations = [0.0, 0.06, 0.80, 1.0]
+
         overlayTableView.translatesAutoresizingMaskIntoConstraints = false
         overlayTableView.backgroundColor = .clear
         overlayTableView.separatorStyle = .none
@@ -254,9 +283,23 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         overlayTableView.dataSource = self
         overlayTableView.delegate = self
         overlayTableView.register(TrackTableViewCell.self, forCellReuseIdentifier: TrackTableViewCell.reuseId)
-        overlayTableView.register(UITableViewCell.self, forCellReuseIdentifier: "LyricCell")
+        overlayTableView.register(AppleLyricTableViewCell.self, forCellReuseIdentifier: AppleLyricTableViewCell.reuseId)
         overlayTableView.isHidden = true
         overlayTableView.tableFooterView = UIView()
+        lyricsContainerView.addSubview(overlayTableView)
+        NSLayoutConstraint.activate([
+            overlayTableView.topAnchor.constraint(equalTo: lyricsContainerView.topAnchor),
+            overlayTableView.bottomAnchor.constraint(equalTo: lyricsContainerView.bottomAnchor),
+            overlayTableView.leadingAnchor.constraint(equalTo: lyricsContainerView.leadingAnchor),
+            overlayTableView.trailingAnchor.constraint(equalTo: lyricsContainerView.trailingAnchor)
+        ])
+
+        lyricsBottomTapZone.translatesAutoresizingMaskIntoConstraints = false
+        lyricsBottomTapZone.backgroundColor = .clear
+        lyricsBottomTapZone.isHidden = true
+        let bottomTap = UITapGestureRecognizer(target: self, action: #selector(handleLyricsBottomZoneTap))
+        bottomTap.cancelsTouchesInView = false
+        lyricsBottomTapZone.addGestureRecognizer(bottomTap)
 
         emptyOverlayLabel.translatesAutoresizingMaskIntoConstraints = false
         emptyOverlayLabel.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
@@ -388,9 +431,11 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         bottomBar.distribution = isPad ? .fillEqually : .equalSpacing
         bottomBar.spacing = isPad ? 14 : 0
         bottomBar.alignment = .center
+        self.transportStackRef = transportStack
+        self.bottomBarRef = bottomBar
 
-        for v in [grabberPill, compactHeader, artworkContainer, queueHeaderBar, overlayTableView, emptyOverlayLabel,
-                  trackInfoStack, progressSlider, elapsedLabel, qualityPillButton, remainingLabel,
+        for v in [grabberPill, compactHeader, artworkContainer, queueHeaderBar, lyricsContainerView, emptyOverlayLabel,
+                  lyricsBottomTapZone, trackInfoStack, progressSlider, elapsedLabel, qualityPillButton, remainingLabel,
                   transportStack, loadingSpinner, volumeView, bottomBar] as [UIView] {
             view.addSubview(v)
         }
@@ -454,6 +499,12 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             // iPad Two-Column Apple Music Layout: Artwork & Controls on Left, Lyrics / Queue on Right
             let leftGuide = UILayoutGuide()
             view.addLayoutGuide(leftGuide)
+            let toSlider = lyricsContainerView.bottomAnchor.constraint(equalTo: progressSlider.topAnchor, constant: -14)
+            let toSafe = lyricsContainerView.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -8)
+            toSafe.isActive = false
+            self.overlayBottomToSliderConstraint = toSlider
+            self.overlayBottomToSafeConstraint = toSafe
+
             NSLayoutConstraint.activate([
                 leftGuide.topAnchor.constraint(equalTo: grabberPill.bottomAnchor, constant: 24),
                 leftGuide.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -24),
@@ -505,10 +556,10 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 routePickerContainer.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -20),
 
                 // Right Column: Full-height Lyrics / Queue
-                overlayTableView.topAnchor.constraint(equalTo: grabberPill.bottomAnchor, constant: 24),
-                overlayTableView.leadingAnchor.constraint(equalTo: leftGuide.trailingAnchor, constant: 48),
-                overlayTableView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -44),
-                overlayTableView.bottomAnchor.constraint(equalTo: bottomBar.topAnchor, constant: -16),
+                lyricsContainerView.topAnchor.constraint(equalTo: grabberPill.bottomAnchor, constant: 24),
+                lyricsContainerView.leadingAnchor.constraint(equalTo: leftGuide.trailingAnchor, constant: 48),
+                lyricsContainerView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -44),
+                lyricsContainerView.bottomAnchor.constraint(equalTo: bottomBar.topAnchor, constant: -16),
 
                 bottomBar.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -44),
                 bottomBar.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -20),
@@ -521,6 +572,12 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             view.addLayoutGuide(artworkStage)
             let preferredArtWidth = artworkContainer.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -52)
             preferredArtWidth.priority = UILayoutPriority(999)
+
+            let toSlider = lyricsContainerView.bottomAnchor.constraint(equalTo: progressSlider.topAnchor, constant: -14)
+            let toSafe = lyricsContainerView.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -8)
+            toSafe.isActive = false
+            self.overlayBottomToSliderConstraint = toSlider
+            self.overlayBottomToSafeConstraint = toSafe
 
             NSLayoutConstraint.activate([
                 compactHeader.topAnchor.constraint(equalTo: grabberPill.bottomAnchor, constant: 12),
@@ -581,10 +638,15 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 shufflePill.widthAnchor.constraint(equalToConstant: 42),
                 shufflePill.heightAnchor.constraint(equalToConstant: 32),
 
-                overlayTableView.topAnchor.constraint(equalTo: queueHeaderBar.bottomAnchor, constant: 8),
-                overlayTableView.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 16),
-                overlayTableView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -16),
-                overlayTableView.bottomAnchor.constraint(equalTo: progressSlider.topAnchor, constant: -14),
+                lyricsContainerView.topAnchor.constraint(equalTo: queueHeaderBar.bottomAnchor, constant: 8),
+                lyricsContainerView.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 16),
+                lyricsContainerView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -16),
+                toSlider,
+
+                lyricsBottomTapZone.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                lyricsBottomTapZone.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                lyricsBottomTapZone.topAnchor.constraint(equalTo: progressSlider.topAnchor, constant: -8),
+                lyricsBottomTapZone.bottomAnchor.constraint(equalTo: view.bottomAnchor),
 
                 trackInfoStack.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 26),
                 trackInfoStack.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -26),
@@ -746,8 +808,8 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             if newIdx != activeLyricIndex {
                 activeLyricIndex = newIdx
                 overlayTableView.reloadData()
-                if newIdx >= 0 && newIdx < res.lines.count {
-                    overlayTableView.scrollToRow(at: IndexPath(row: newIdx, section: 0), at: .middle, animated: true)
+                if !isUserScrollingLyrics, newIdx >= 0 && newIdx < res.lines.count {
+                    overlayTableView.scrollToRow(at: IndexPath(row: newIdx, section: 0), at: .middle, animated: !LibraryStore.shared.reduceAnimations)
                 }
             }
         }
@@ -778,7 +840,10 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             trackInfoStack.isHidden = false
             compactHeader.isHidden = true
             queueHeaderBar.isHidden = true
+            lyricsContainerView.isHidden = false
             overlayTableView.isHidden = false
+            lyricsContainerView.layer.mask = (mode == .lyrics) ? lyricsOverlayMask : nil
+            lyricsOverlayMask.frame = lyricsContainerView.bounds
 
             UIView.animate(withDuration: 0.25) {
                 self.lyricsToggleButton.backgroundColor = (self.mode == .lyrics) ? UIColor.white : .clear
@@ -800,12 +865,23 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
 
         let showingOverlay = (mode != .artwork)
         let showQueueHeader = (mode == .queue)
+        lyricsContainerView.layer.mask = (mode == .lyrics) ? lyricsOverlayMask : nil
+
+        if mode != .lyrics {
+            setLyricsControlsHidden(false, animated: true)
+            cancelLyricsAutoHideTimer()
+            isUserScrollingLyrics = false
+            lyricsScrollResyncTimer?.invalidate()
+        } else {
+            scheduleLyricsAutoHideTimer()
+        }
 
         if showingOverlay {
+            lyricsContainerView.isHidden = false
             overlayTableView.isHidden = false
             compactHeader.isHidden = false
             queueHeaderBar.isHidden = !showQueueHeader
-            overlayTableView.alpha = 0
+            lyricsContainerView.alpha = 0
             compactHeader.alpha = 0
             queueHeaderBar.alpha = 0
         } else {
@@ -816,7 +892,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         }
 
         UIView.animate(
-            withDuration: 0.30,
+            withDuration: LibraryStore.shared.reduceAnimations ? 0.01 : 0.30,
             delay: 0,
             usingSpringWithDamping: 0.88,
             initialSpringVelocity: 0.3,
@@ -824,7 +900,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             animations: {
                 self.artworkContainer.alpha = showingOverlay ? 0 : 1
                 self.trackInfoStack.alpha = showingOverlay ? 0 : 1
-                self.overlayTableView.alpha = showingOverlay ? 1 : 0
+                self.lyricsContainerView.alpha = showingOverlay ? 1 : 0
                 self.compactHeader.alpha = showingOverlay ? 1 : 0
                 self.queueHeaderBar.alpha = showQueueHeader ? 1 : 0
 
@@ -839,7 +915,9 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 self.trackInfoStack.isHidden = showingOverlay
                 self.compactHeader.isHidden = !showingOverlay
                 self.queueHeaderBar.isHidden = !showQueueHeader
+                self.lyricsContainerView.isHidden = !showingOverlay
                 self.overlayTableView.isHidden = !showingOverlay
+                self.lyricsOverlayMask.frame = self.lyricsContainerView.bounds
             }
         )
 
@@ -859,6 +937,99 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     private func formatTime(_ sec: TimeInterval) -> String {
         let s = max(0, Int(sec))
         return String(format: "%d:%02d", s / 60, s % 60)
+    }
+
+    // MARK: - Apple Music Lyrics Auto-Hide Controls & Scroll Unblur
+
+    private func scheduleLyricsAutoHideTimer() {
+        cancelLyricsAutoHideTimer()
+        guard !isPad, mode == .lyrics else { return }
+        lyricsAutoHideTimer = Timer.scheduledTimer(withTimeInterval: 3.5, repeats: false) { [weak self] _ in
+            guard let self = self, self.mode == .lyrics, !self.isScrubbing else { return }
+            self.setLyricsControlsHidden(true, animated: true)
+        }
+    }
+
+    private func cancelLyricsAutoHideTimer() {
+        lyricsAutoHideTimer?.invalidate()
+        lyricsAutoHideTimer = nil
+    }
+
+    private func setLyricsControlsHidden(_ hidden: Bool, animated: Bool) {
+        guard !isPad else { return }
+        isLyricsControlsHidden = hidden
+        lyricsBottomTapZone.isHidden = !hidden
+
+        let controls: [UIView?] = [
+            progressSlider, elapsedLabel, qualityPillButton, remainingLabel,
+            transportStackRef, volumeView, bottomBarRef
+        ]
+        overlayBottomToSliderConstraint?.isActive = !hidden
+        overlayBottomToSafeConstraint?.isActive = hidden
+
+        let duration = (animated && !LibraryStore.shared.reduceAnimations) ? 0.42 : 0.0
+        UIView.animate(withDuration: duration, delay: 0, options: [.curveEaseInOut, .allowUserInteraction], animations: {
+            for c in controls {
+                c?.alpha = hidden ? 0.0 : 1.0
+            }
+            self.view.layoutIfNeeded()
+            self.lyricsOverlayMask.frame = self.lyricsContainerView.bounds
+        })
+    }
+
+    @objc private func handleLyricsBottomZoneTap() {
+        guard mode == .lyrics, isLyricsControlsHidden else { return }
+        setLyricsControlsHidden(false, animated: true)
+        scheduleLyricsAutoHideTimer()
+    }
+
+    @objc private func handleCompactArtworkTap() {
+        guard mode == .lyrics else { return }
+        if isLyricsControlsHidden {
+            setLyricsControlsHidden(false, animated: true)
+            scheduleLyricsAutoHideTimer()
+        } else {
+            mode = .artwork
+            updateOverlayVisibility()
+        }
+    }
+
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        guard scrollView === overlayTableView, mode == .lyrics else { return }
+        lyricsScrollResyncTimer?.invalidate()
+        if !isUserScrollingLyrics {
+            isUserScrollingLyrics = true
+            overlayTableView.reloadData()
+        }
+    }
+
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate {
+            scheduleLyricsScrollResync()
+        }
+    }
+
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {
+        scheduleLyricsScrollResync()
+    }
+
+    private func scheduleLyricsScrollResync() {
+        guard mode == .lyrics else { return }
+        lyricsScrollResyncTimer?.invalidate()
+        lyricsScrollResyncTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: false) { [weak self] _ in
+            guard let self = self, self.mode == .lyrics else { return }
+            self.isUserScrollingLyrics = false
+            self.overlayTableView.reloadData()
+            if let lines = self.lyricsResult?.lines,
+               self.activeLyricIndex >= 0,
+               self.activeLyricIndex < lines.count {
+                self.overlayTableView.scrollToRow(
+                    at: IndexPath(row: self.activeLyricIndex, section: 0),
+                    at: .middle,
+                    animated: !LibraryStore.shared.reduceAnimations
+                )
+            }
+        }
     }
 
     // MARK: - Actions
@@ -997,19 +1168,16 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         if mode == .lyrics {
-            let cell = tableView.dequeueReusableCell(withIdentifier: "LyricCell", for: indexPath)
-            cell.backgroundColor = .clear
-            cell.selectionStyle = .none
+            let cell = tableView.dequeueReusableCell(withIdentifier: AppleLyricTableViewCell.reuseId, for: indexPath) as! AppleLyricTableViewCell
             if let line = lyricsResult?.lines[indexPath.row] {
-                let isCurrent = (indexPath.row == activeLyricIndex)
-                cell.textLabel?.text = line.text
-                cell.textLabel?.numberOfLines = 0
-                cell.textLabel?.textAlignment = .left
-                let baseSize: CGFloat = isPad ? 27 : 22
-                let activeSize: CGFloat = isPad ? 32 : 26
-                cell.textLabel?.font = UIFont.systemFont(ofSize: isCurrent ? activeSize : baseSize, weight: .bold)
-                let inactiveAlpha: CGFloat = LibraryStore.shared.dimInactiveLyrics ? 0.34 : 0.78
-                cell.textLabel?.textColor = isCurrent ? .white : UIColor(white: 1.0, alpha: inactiveAlpha)
+                let distance = (activeLyricIndex >= 0) ? abs(indexPath.row - activeLyricIndex) : 0
+                cell.configure(
+                    text: line.text,
+                    isCurrent: indexPath.row == activeLyricIndex,
+                    distance: distance,
+                    isPad: isPad,
+                    unblurred: isUserScrollingLyrics || !LibraryStore.shared.dimInactiveLyrics
+                )
             }
             return cell
         }
@@ -1034,7 +1202,85 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         if mode == .queue {
             AudioPlayerManager.shared.jumpToQueueIndex(queueDisplayStartIndex + indexPath.row)
         } else if mode == .lyrics, let time = lyricsResult?.lines[indexPath.row].time {
+            isUserScrollingLyrics = false
+            lyricsScrollResyncTimer?.invalidate()
             AudioPlayerManager.shared.seek(to: time)
+        }
+    }
+}
+
+/// Apple Music-style large bold lyric line cell with active glow, scale animation, and soft diffused blur for distant lines.
+private final class AppleLyricTableViewCell: UITableViewCell {
+    static let reuseId = "AppleLyricTableViewCell"
+
+    private let lyricLabel = UILabel()
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = .clear
+        contentView.backgroundColor = .clear
+        selectionStyle = .none
+
+        lyricLabel.translatesAutoresizingMaskIntoConstraints = false
+        lyricLabel.numberOfLines = 0
+        lyricLabel.textAlignment = .left
+        lyricLabel.layer.shadowOffset = .zero
+
+        contentView.addSubview(lyricLabel)
+        NSLayoutConstraint.activate([
+            lyricLabel.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 11),
+            lyricLabel.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -11),
+            lyricLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 10),
+            lyricLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -10)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(text: String, isCurrent: Bool, distance: Int, isPad: Bool, unblurred: Bool) {
+        lyricLabel.text = text
+        let baseSize: CGFloat = isPad ? 33 : 29
+        lyricLabel.font = UIFont.systemFont(ofSize: baseSize, weight: .heavy)
+
+        let targetAlpha: CGFloat
+        let targetScale: CGFloat
+        let shadowRadius: CGFloat
+        let shadowOpacity: Float
+
+        if isCurrent {
+            targetAlpha = 1.0
+            targetScale = 1.0
+            shadowRadius = 8
+            shadowOpacity = 0.42
+        } else if unblurred {
+            targetAlpha = 0.85
+            targetScale = 0.97
+            shadowRadius = 0
+            shadowOpacity = 0
+        } else if distance == 1 {
+            targetAlpha = 0.44
+            targetScale = 0.95
+            shadowRadius = 3
+            shadowOpacity = 0.25
+        } else {
+            targetAlpha = 0.24
+            targetScale = 0.93
+            shadowRadius = 5
+            shadowOpacity = 0.35
+        }
+
+        lyricLabel.textColor = UIColor(white: 1.0, alpha: targetAlpha)
+        lyricLabel.layer.shadowColor = UIColor.white.cgColor
+        lyricLabel.layer.shadowRadius = shadowRadius
+        lyricLabel.layer.shadowOpacity = shadowOpacity
+
+        let transform = CGAffineTransform(scaleX: targetScale, y: targetScale)
+        if LibraryStore.shared.reduceAnimations {
+            lyricLabel.transform = transform
+        } else {
+            UIView.animate(withDuration: 0.32, delay: 0, usingSpringWithDamping: 0.84, initialSpringVelocity: 0.2, options: [.allowUserInteraction], animations: {
+                self.lyricLabel.transform = transform
+            })
         }
     }
 }

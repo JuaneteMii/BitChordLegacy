@@ -42,32 +42,33 @@ final class MainTabBarController: UITabBarController {
     }
 
     private func setupTabs() {
+        let iconSize: CGFloat = 27
         let home = UINavigationController(rootViewController: HomeViewController())
         home.tabBarItem = UITabBarItem(
             title: L10n.t("Home", "Inicio"),
-            image: IconFactory.image(.home, size: 22, color: Theme.textSecondary),
-            selectedImage: IconFactory.image(.home, size: 22, color: Theme.accent)
+            image: IconFactory.image(.home, size: iconSize, color: Theme.textSecondary),
+            selectedImage: IconFactory.image(.home, size: iconSize, color: Theme.accent)
         )
 
         let search = UINavigationController(rootViewController: SearchViewController())
         search.tabBarItem = UITabBarItem(
             title: L10n.t("Search", "Buscar"),
-            image: IconFactory.image(.search, size: 22, color: Theme.textSecondary),
-            selectedImage: IconFactory.image(.search, size: 22, color: Theme.accent)
+            image: IconFactory.image(.search, size: iconSize, color: Theme.textSecondary),
+            selectedImage: IconFactory.image(.search, size: iconSize, color: Theme.accent)
         )
 
         let library = UINavigationController(rootViewController: LibraryViewController())
         library.tabBarItem = UITabBarItem(
             title: L10n.t("Library", "Biblioteca"),
-            image: IconFactory.image(.library, size: 22, color: Theme.textSecondary),
-            selectedImage: IconFactory.image(.library, size: 22, color: Theme.accent)
+            image: IconFactory.image(.library, size: iconSize, color: Theme.textSecondary),
+            selectedImage: IconFactory.image(.library, size: iconSize, color: Theme.accent)
         )
 
         let settings = UINavigationController(rootViewController: SettingsViewController())
         settings.tabBarItem = UITabBarItem(
             title: L10n.t("Settings", "Ajustes"),
-            image: IconFactory.image(.settings, size: 22, color: Theme.textSecondary),
-            selectedImage: IconFactory.image(.settings, size: 22, color: Theme.accent)
+            image: IconFactory.image(.settings, size: iconSize, color: Theme.textSecondary),
+            selectedImage: IconFactory.image(.settings, size: iconSize, color: Theme.accent)
         )
 
         viewControllers = [home, search, library, settings]

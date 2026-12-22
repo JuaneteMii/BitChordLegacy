@@ -158,6 +158,12 @@ final class AppleMusicArtworkService {
                        let albumsRel = rels["albums"] as? [String: Any],
                        let albumArr = albumsRel["data"] as? [[String: Any]],
                        let firstAlbum = albumArr.first {
+                        // If we know the track's album name, verify this Apple Music album matches it
+                        if let expectedAlbum = track.album, !expectedAlbum.isEmpty,
+                           let hitAlbumName = (firstAlbum["attributes"] as? [String: Any])?["name"] as? String,
+                           !self.albumNamesMatch(expectedAlbum, hitAlbumName) {
+                            continue
+                        }
                         if let attrs = firstAlbum["attributes"] as? [String: Any],
                            let ev = attrs["editorialVideo"] as? [String: Any],
                            let motionURL = self.extractSquareMotionURL(from: ev) {
@@ -172,10 +178,12 @@ final class AppleMusicArtworkService {
                 }
             }
 
-            // 2. Check album hits directly
+            // 2. Check album hits ONLY if the album name strictly matches track.album (or track.title) AND artist matches!
             if let albumsObj = results["albums"] as? [String: Any],
                let albumData = albumsObj["data"] as? [[String: Any]] {
+                let targetAlbum = (track.album?.isEmpty == false) ? track.album! : track.title
                 for alb in albumData {
+                    guard self.isPlausibleAlbumMatch(alb, albumName: targetAlbum, artist: track.artist) else { continue }
                     if let attrs = alb["attributes"] as? [String: Any],
                        let ev = attrs["editorialVideo"] as? [String: Any],
                        let motionURL = self.extractSquareMotionURL(from: ev) {
@@ -231,15 +239,51 @@ final class AppleMusicArtworkService {
         return nil
     }
 
-    private func isPlausibleMatch(_ item: [String: Any], title: String, artist: String) -> Bool {
+    private func normalizeText(_ s: String) -> String {
+        let lower = s.lowercased()
+            .replacingOccurrences(of: "(deluxe)", with: "")
+            .replacingOccurrences(of: "(deluxe edition)", with: "")
+            .replacingOccurrences(of: "(explicit)", with: "")
+            .replacingOccurrences(of: "(official audio)", with: "")
+            .replacingOccurrences(of: "(official video)", with: "")
+            .replacingOccurrences(of: "- single", with: "")
+            .replacingOccurrences(of: "- ep", with: "")
+        let allowed = lower.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) || $0 == " " }
+        return String(String.UnicodeScalarView(allowed))
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    private func albumNamesMatch(_ a: String, _ b: String) -> Bool {
+        let na = normalizeText(a)
+        let nb = normalizeText(b)
+        guard !na.isEmpty, !nb.isEmpty else { return false }
+        return na == nb || na.contains(nb) || nb.contains(na)
+    }
+
+    private func isPlausibleAlbumMatch(_ item: [String: Any], albumName: String, artist: String) -> Bool {
         guard let attrs = item["attributes"] as? [String: Any],
-              let hitName = (attrs["name"] as? String)?.lowercased(),
+              let hitName = attrs["name"] as? String,
               let hitArtist = (attrs["artistName"] as? String)?.lowercased() else {
             return false
         }
-        let wantTitle = title.lowercased()
         let wantArtist = artist.lowercased().split(separator: " ").first.map(String.init) ?? artist.lowercased()
-        let titleOk = hitName.contains(wantTitle) || wantTitle.contains(hitName)
+        let artistOk = wantArtist.isEmpty || hitArtist.contains(wantArtist) || wantArtist.contains(hitArtist)
+        return artistOk && albumNamesMatch(albumName, hitName)
+    }
+
+    private func isPlausibleMatch(_ item: [String: Any], title: String, artist: String) -> Bool {
+        guard let attrs = item["attributes"] as? [String: Any],
+              let hitName = attrs["name"] as? String,
+              let hitArtist = (attrs["artistName"] as? String)?.lowercased() else {
+            return false
+        }
+        let na = normalizeText(hitName)
+        let nb = normalizeText(title)
+        guard !na.isEmpty, !nb.isEmpty else { return false }
+        let wantArtist = artist.lowercased().split(separator: " ").first.map(String.init) ?? artist.lowercased()
+        let titleOk = (na == nb) || na.contains(nb) || nb.contains(na)
         let artistOk = wantArtist.isEmpty || hitArtist.contains(wantArtist) || wantArtist.contains(hitArtist)
         return titleOk && artistOk
     }

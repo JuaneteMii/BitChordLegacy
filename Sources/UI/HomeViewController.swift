@@ -8,33 +8,25 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     private let spinner = UIActivityIndicatorView(style: .whiteLarge)
     private let emptyLabel = UILabel()
 
-    private let moodScrollView = UIScrollView()
-    private let moodStack = UIStackView()
-    private var moodButtons: [UIButton] = []
-    private var selectedMoodIndex: Int = 0
-
     private var shelves: [HomeShelf] = []
+    private var moodShelves: [HomeShelf] = []
     private var accountPlaylists: [MusicCollection] = []
     private var accountHistory: [Track] = []
 
-    private var moods: [(en: String, es: String, query: String?)] {
+    private var moods: [(en: String, es: String, query: String)] {
         return [
-            ("For You", "Para ti", nil),
             ("Relax", "Relax", "chill relaxing music"),
             ("Energize", "Energía", "upbeat energetic pop hits"),
-            ("Workout", "Entreno", "workout gym music"),
-            ("Focus", "Concentración", "deep focus instrumental study"),
-            ("Party", "Fiesta", "party dance hits")
+            ("Focus", "Concentración", "deep focus instrumental study")
         ]
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = L10n.t("Home", "Inicio")
+        title = L10n.t("Listen Now", "Para ti")
         view.backgroundColor = Theme.background
         navigationController?.navigationBar.prefersLargeTitles = true
 
-        setupMoodHeader()
         setupTable()
         NotificationCenter.default.addObserver(self, selector: #selector(reloadVisible), name: .libraryDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reloadVisible), name: .playerStateDidChange, object: nil)
@@ -47,100 +39,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     @objc private func applyTheme() {
         view.backgroundColor = Theme.background
         tableView.backgroundColor = Theme.background
-        tableView.tableHeaderView?.backgroundColor = Theme.background
-        styleMoodButtons()
         tableView.reloadData()
-    }
-
-    private func setupMoodHeader() {
-        let headerContainer = UIView(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: 54))
-        headerContainer.backgroundColor = Theme.background
-
-        moodScrollView.translatesAutoresizingMaskIntoConstraints = false
-        moodScrollView.showsHorizontalScrollIndicator = false
-        moodScrollView.alwaysBounceHorizontal = true
-
-        moodStack.translatesAutoresizingMaskIntoConstraints = false
-        moodStack.axis = .horizontal
-        moodStack.spacing = 10
-        moodStack.alignment = .center
-
-        moodScrollView.addSubview(moodStack)
-        headerContainer.addSubview(moodScrollView)
-
-        NSLayoutConstraint.activate([
-            moodScrollView.topAnchor.constraint(equalTo: headerContainer.topAnchor),
-            moodScrollView.bottomAnchor.constraint(equalTo: headerContainer.bottomAnchor),
-            moodScrollView.leadingAnchor.constraint(equalTo: headerContainer.leadingAnchor),
-            moodScrollView.trailingAnchor.constraint(equalTo: headerContainer.trailingAnchor),
-
-            moodStack.topAnchor.constraint(equalTo: moodScrollView.topAnchor, constant: 8),
-            moodStack.bottomAnchor.constraint(equalTo: moodScrollView.bottomAnchor, constant: -8),
-            moodStack.leadingAnchor.constraint(equalTo: moodScrollView.leadingAnchor, constant: 16),
-            moodStack.trailingAnchor.constraint(equalTo: moodScrollView.trailingAnchor, constant: -16),
-            moodStack.heightAnchor.constraint(equalToConstant: 36)
-        ])
-
-        rebuildMoodButtons()
-        tableView.tableHeaderView = headerContainer
-    }
-
-    private func rebuildMoodButtons() {
-        for v in moodStack.arrangedSubviews {
-            moodStack.removeArrangedSubview(v)
-            v.removeFromSuperview()
-        }
-        moodButtons = []
-        for (idx, m) in moods.enumerated() {
-            let btn = UIButton(type: .system)
-            btn.setTitle(L10n.isSpanish ? m.es : m.en, for: .normal)
-            btn.titleLabel?.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
-            btn.layer.cornerRadius = 17
-            btn.contentEdgeInsets = UIEdgeInsets(top: 7, left: 16, bottom: 7, right: 16)
-            btn.tag = idx
-            btn.addTarget(self, action: #selector(handleMoodTap(_:)), for: .touchUpInside)
-            moodStack.addArrangedSubview(btn)
-            moodButtons.append(btn)
-        }
-        styleMoodButtons()
-    }
-
-    private func styleMoodButtons() {
-        for (idx, btn) in moodButtons.enumerated() {
-            let active = (idx == selectedMoodIndex)
-            btn.backgroundColor = active ? Theme.accent : Theme.surface
-            btn.setTitleColor(active ? UIColor.white : Theme.textPrimary, for: .normal)
-        }
-    }
-
-    @objc private func handleMoodTap(_ sender: UIButton) {
-        selectedMoodIndex = sender.tag
-        styleMoodButtons()
-        UIView.animate(withDuration: 0.10, animations: {
-            sender.transform = CGAffineTransform(scaleX: 0.92, y: 0.92)
-        }) { _ in
-            UIView.animate(withDuration: 0.25) { sender.transform = .identity }
-        }
-
-        let mood = moods[selectedMoodIndex]
-        if let query = mood.query {
-            spinner.startAnimating()
-            InnerTubeClient.shared.search(query: query, filter: .all) { [weak self] results, _ in
-                guard let self = self else { return }
-                self.spinner.stopAnimating()
-                var filtered: [HomeShelf] = []
-                if !results.tracks.isEmpty {
-                    filtered.append(HomeShelf(title: L10n.isSpanish ? mood.es : mood.en, tracks: results.tracks, collections: []))
-                }
-                if !results.collections.isEmpty {
-                    filtered.append(HomeShelf(title: L10n.t("Playlists & Albums", "Playlists y Álbumes"), tracks: [], collections: results.collections))
-                }
-                self.shelves = filtered
-                self.tableView.reloadData()
-            }
-        } else {
-            loadHome()
-        }
     }
 
     private func setupTable() {
@@ -192,9 +91,8 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     @objc private func handleLanguageChanged() {
-        title = L10n.t("Home", "Inicio")
+        title = L10n.t("Listen Now", "Para ti")
         emptyLabel.text = L10n.t("Pull down to load recommendations or use Search.", "Desliza hacia abajo para cargar recomendaciones o usa Buscar.")
-        rebuildMoodButtons()
         tableView.reloadData()
     }
 
@@ -233,6 +131,30 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             self.refreshControl.endRefreshing()
             self.emptyLabel.isHidden = !self.shelves.isEmpty || !self.accountPlaylists.isEmpty || !LibraryStore.shared.recentlyPlayed.isEmpty
             self.tableView.reloadData()
+            self.loadMoodShelvesIfNeeded()
+        }
+    }
+
+    private func loadMoodShelvesIfNeeded() {
+        guard moodShelves.isEmpty else { return }
+        let moodGroup = DispatchGroup()
+        var loaded: [(Int, HomeShelf)] = []
+        for (idx, mood) in moods.enumerated() {
+            moodGroup.enter()
+            InnerTubeClient.shared.search(query: mood.query, filter: .all) { results, _ in
+                let cols = results.collections.filter { $0.kind != .artist }
+                if !cols.isEmpty {
+                    loaded.append((idx, HomeShelf(title: L10n.isSpanish ? mood.es : mood.en, tracks: [], collections: Array(cols.prefix(10)))))
+                } else if !results.tracks.isEmpty {
+                    loaded.append((idx, HomeShelf(title: L10n.isSpanish ? mood.es : mood.en, tracks: Array(results.tracks.prefix(10)), collections: [])))
+                }
+                moodGroup.leave()
+            }
+        }
+        moodGroup.notify(queue: .main) { [weak self] in
+            guard let self = self else { return }
+            self.moodShelves = loaded.sorted { $0.0 < $1.0 }.map { $0.1 }
+            self.tableView.reloadData()
         }
     }
 
@@ -259,6 +181,9 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             list.append(.accountPlaylists(accountPlaylists))
         }
         for shelf in shelves {
+            list.append(.remoteShelf(shelf))
+        }
+        for shelf in moodShelves {
             list.append(.remoteShelf(shelf))
         }
         return list
