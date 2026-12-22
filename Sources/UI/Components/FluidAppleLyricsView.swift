@@ -229,8 +229,8 @@ private final class FluidLyricLineView: UIView {
     private var didRenderBlur = false
     private var lastBlurWidth: CGFloat = 0
 
-    private static let blurQueue = DispatchQueue(label: "app.bitchord.legacy.lyricblur", qos: .userInitiated)
-    private static let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+    private static let blurQueue = DispatchQueue(label: "app.bitchord.legacy.lyricblur", qos: .utility)
+    private static let ciContext = CIContext(options: [.useSoftwareRenderer: true])
 
     init(text: String, isPad: Bool) {
         super.init(frame: .zero)
@@ -242,7 +242,6 @@ private final class FluidLyricLineView: UIView {
         label.textColor = .white
         label.numberOfLines = 0
         label.textAlignment = .left
-        label.layer.anchorPoint = CGPoint(x: 0.0, y: 0.5)
         label.layer.shadowColor = UIColor.white.cgColor
         label.layer.shadowOffset = .zero
 

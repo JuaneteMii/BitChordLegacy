@@ -917,13 +917,15 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             let empty = (lyricsResult?.lines.isEmpty ?? true)
             emptyOverlayLabel.isHidden = !empty
             emptyOverlayLabel.text = L10n.t("No lyrics found for this song.", "No se encontraron letras para esta canción.")
+            lyricsView.refreshStyles()
+            lyricsView.updatePlaybackTime(AudioPlayerManager.shared.currentTime)
         } else if mode == .queue {
             emptyOverlayLabel.isHidden = !AudioPlayerManager.shared.queue.isEmpty
             emptyOverlayLabel.text = L10n.t("Queue is empty.", "La cola está vacía.")
+            overlayTableView.reloadData()
         } else {
             emptyOverlayLabel.isHidden = true
         }
-        overlayTableView.reloadData()
     }
 
     private func formatTime(_ sec: TimeInterval) -> String {
@@ -1150,29 +1152,11 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        switch mode {
-        case .artwork: return 0
-        case .lyrics: return lyricsResult?.lines.count ?? 0
-        case .queue: return max(0, AudioPlayerManager.shared.queue.count - queueDisplayStartIndex)
-        }
+        guard mode == .queue else { return 0 }
+        return max(0, AudioPlayerManager.shared.queue.count - queueDisplayStartIndex)
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        if mode == .lyrics {
-            let cell = tableView.dequeueReusableCell(withIdentifier: AppleLyricTableViewCell.reuseId, for: indexPath) as! AppleLyricTableViewCell
-            if let line = lyricsResult?.lines[indexPath.row] {
-                let distance = (activeLyricIndex >= 0) ? abs(indexPath.row - activeLyricIndex) : 0
-                cell.configure(
-                    text: line.text,
-                    isCurrent: indexPath.row == activeLyricIndex,
-                    distance: distance,
-                    isPad: isPad,
-                    unblurred: isUserScrollingLyrics || !LibraryStore.shared.dimInactiveLyrics
-                )
-            }
-            return cell
-        }
-
         let cell = tableView.dequeueReusableCell(withIdentifier: TrackTableViewCell.reuseId, for: indexPath) as! TrackTableViewCell
         let pm = AudioPlayerManager.shared
         let realIdx = queueDisplayStartIndex + indexPath.row
@@ -1185,93 +1169,13 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     }
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        return mode == .queue ? 64 : UITableView.automaticDimension
+        return 64
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         if mode == .queue {
             AudioPlayerManager.shared.jumpToQueueIndex(queueDisplayStartIndex + indexPath.row)
-        } else if mode == .lyrics, let time = lyricsResult?.lines[indexPath.row].time {
-            isUserScrollingLyrics = false
-            lyricsScrollResyncTimer?.invalidate()
-            AudioPlayerManager.shared.seek(to: time)
-        }
-    }
-}
-
-/// Apple Music-style large bold lyric line cell with active glow, scale animation, and soft diffused blur for distant lines.
-private final class AppleLyricTableViewCell: UITableViewCell {
-    static let reuseId = "AppleLyricTableViewCell"
-
-    private let lyricLabel = UILabel()
-
-    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
-        super.init(style: style, reuseIdentifier: reuseIdentifier)
-        backgroundColor = .clear
-        contentView.backgroundColor = .clear
-        selectionStyle = .none
-
-        lyricLabel.translatesAutoresizingMaskIntoConstraints = false
-        lyricLabel.numberOfLines = 0
-        lyricLabel.textAlignment = .left
-        lyricLabel.layer.shadowOffset = .zero
-
-        contentView.addSubview(lyricLabel)
-        NSLayoutConstraint.activate([
-            lyricLabel.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 11),
-            lyricLabel.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -11),
-            lyricLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 10),
-            lyricLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -10)
-        ])
-    }
-
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    func configure(text: String, isCurrent: Bool, distance: Int, isPad: Bool, unblurred: Bool) {
-        lyricLabel.text = text
-        let baseSize: CGFloat = isPad ? 33 : 29
-        lyricLabel.font = UIFont.systemFont(ofSize: baseSize, weight: .heavy)
-
-        let targetAlpha: CGFloat
-        let targetScale: CGFloat
-        let shadowRadius: CGFloat
-        let shadowOpacity: Float
-
-        if isCurrent {
-            targetAlpha = 1.0
-            targetScale = 1.0
-            shadowRadius = 8
-            shadowOpacity = 0.42
-        } else if unblurred {
-            targetAlpha = 0.85
-            targetScale = 0.97
-            shadowRadius = 0
-            shadowOpacity = 0
-        } else if distance == 1 {
-            targetAlpha = 0.44
-            targetScale = 0.95
-            shadowRadius = 3
-            shadowOpacity = 0.25
-        } else {
-            targetAlpha = 0.24
-            targetScale = 0.93
-            shadowRadius = 5
-            shadowOpacity = 0.35
-        }
-
-        lyricLabel.textColor = UIColor(white: 1.0, alpha: targetAlpha)
-        lyricLabel.layer.shadowColor = UIColor.white.cgColor
-        lyricLabel.layer.shadowRadius = shadowRadius
-        lyricLabel.layer.shadowOpacity = shadowOpacity
-
-        let transform = CGAffineTransform(scaleX: targetScale, y: targetScale)
-        if LibraryStore.shared.reduceAnimations {
-            lyricLabel.transform = transform
-        } else {
-            UIView.animate(withDuration: 0.32, delay: 0, usingSpringWithDamping: 0.84, initialSpringVelocity: 0.2, options: [.allowUserInteraction], animations: {
-                self.lyricLabel.transform = transform
-            })
         }
     }
 }
