@@ -63,6 +63,21 @@ final class ImageLoader {
         }
     }
 
+    func diskCacheSizeFormatted() -> String {
+        let fm = FileManager.default
+        guard let files = try? fm.contentsOfDirectory(at: diskCacheDir, includingPropertiesForKeys: [.fileSizeKey], options: []) else {
+            return "0 MB"
+        }
+        var totalBytes: Int64 = 0
+        for f in files {
+            if let size = (try? f.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
+                totalBytes += Int64(size)
+            }
+        }
+        let mb = Double(totalBytes) / (1024.0 * 1024.0)
+        return String(format: "%.1f MB", mb)
+    }
+
     private func diskURL(for string: String) -> URL {
         let safe = Data(string.utf8).base64EncodedString()
             .replacingOccurrences(of: "/", with: "_")

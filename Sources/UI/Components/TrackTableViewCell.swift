@@ -189,6 +189,18 @@ enum TrackMenuHelper {
             presentPlaylistPicker(for: track, from: viewController)
         })
 
+        if pm.currentTrack?.id == track.id {
+            let timerLabel: String
+            if let summary = pm.sleepTimerSummary {
+                timerLabel = L10n.t("Sleep Timer (\(summary))", "Temporizador (\(summary))")
+            } else {
+                timerLabel = L10n.t("Sleep Timer", "Temporizador de apagado")
+            }
+            sheet.addAction(UIAlertAction(title: timerLabel, style: .default) { _ in
+                presentSleepTimerMenu(from: viewController)
+            })
+        }
+
         sheet.addAction(UIAlertAction(title: L10n.t("Cancel", "Cancelar"), style: .cancel))
 
         if let pop = sheet.popoverPresentationController {
@@ -217,11 +229,59 @@ enum TrackMenuHelper {
             })
             viewController.present(alert, animated: true)
         })
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        sheet.addAction(UIAlertAction(title: L10n.t("Cancel", "Cancelar"), style: .cancel))
         if let pop = sheet.popoverPresentationController {
             pop.sourceView = viewController.view
             pop.sourceRect = CGRect(x: viewController.view.bounds.midX, y: viewController.view.bounds.midY, width: 1, height: 1)
         }
         viewController.present(sheet, animated: true)
+    }
+
+    static func presentSleepTimerMenu(from viewController: UIViewController) {
+        let pm = AudioPlayerManager.shared
+        let sheet = UIAlertController(
+            title: L10n.t("Sleep Timer", "Temporizador de apagado"),
+            message: pm.sleepTimerSummary.map { L10n.t("Active: \($0)", "Activo: \($0)") },
+            preferredStyle: .actionSheet
+        )
+        for mins in [5, 15, 30, 45, 60] {
+            sheet.addAction(UIAlertAction(title: "\(mins) \(L10n.t("minutes", "minutos"))", style: .default) { _ in
+                pm.setSleepTimer(minutes: mins)
+            })
+        }
+        sheet.addAction(UIAlertAction(title: L10n.t("When Current Track Ends", "Al terminar esta canción"), style: .default) { _ in
+            pm.setSleepTimerAtEndOfTrack()
+        })
+        if pm.isSleepTimerActive {
+            sheet.addAction(UIAlertAction(title: L10n.t("Turn Off Timer", "Desactivar temporizador"), style: .destructive) { _ in
+                pm.cancelSleepTimer()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: L10n.t("Cancel", "Cancelar"), style: .cancel))
+        if let pop = sheet.popoverPresentationController {
+            pop.sourceView = viewController.view
+            pop.sourceRect = CGRect(x: viewController.view.bounds.midX, y: viewController.view.bounds.midY, width: 1, height: 1)
+        }
+        viewController.present(sheet, animated: true)
+    }
+
+    /// Apple Music-style swipe-right action on track rows (respects `swipeToPlayNext` setting).
+    static func makeLeadingSwipeConfiguration(for track: Track) -> UISwipeActionsConfiguration {
+        let playNext = LibraryStore.shared.swipeToPlayNext
+        let title = playNext
+            ? L10n.t("Play Next", "Siguiente")
+            : L10n.t("Play Last", "A la cola")
+        let action = UIContextualAction(style: .normal, title: title) { _, _, completion in
+            if playNext {
+                AudioPlayerManager.shared.playNext(track)
+            } else {
+                AudioPlayerManager.shared.addToQueue(track)
+            }
+            completion(true)
+        }
+        action.backgroundColor = playNext
+            ? UIColor(red: 0.35, green: 0.34, blue: 0.84, alpha: 1.0)
+            : UIColor(red: 1.0, green: 0.58, blue: 0.0, alpha: 1.0)
+        return UISwipeActionsConfiguration(actions: [action])
     }
 }

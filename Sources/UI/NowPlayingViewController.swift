@@ -36,11 +36,12 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     private var motionLooper: AVPlayerLooper?
     private var motionLayer: AVPlayerLayer?
 
-    // Queue controls bar (Shuffle / Repeat pills, Apple Music style)
+    // Queue controls bar (Shuffle / Repeat / Autoplay Infinity pills, Apple Music iOS 13 style)
     private let queueHeaderBar = UIView()
     private let queueTitleLabel = UILabel()
     private let shufflePill = UIButton(type: .system)
     private let repeatPill = UIButton(type: .system)
+    private let autoplayPill = UIButton(type: .system)
 
     // Lyrics / Queue table
     private let overlayTableView = UITableView(frame: .zero, style: .plain)
@@ -234,9 +235,16 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         repeatPill.layer.cornerRadius = 10
         repeatPill.addTarget(self, action: #selector(handleRepeat), for: .touchUpInside)
 
+        autoplayPill.translatesAutoresizingMaskIntoConstraints = false
+        autoplayPill.setTitle("∞", for: .normal)
+        autoplayPill.titleLabel?.font = UIFont.systemFont(ofSize: 21, weight: .bold)
+        autoplayPill.layer.cornerRadius = 10
+        autoplayPill.addTarget(self, action: #selector(handleToggleAutoplay), for: .touchUpInside)
+
         queueHeaderBar.addSubview(queueTitleLabel)
         queueHeaderBar.addSubview(shufflePill)
         queueHeaderBar.addSubview(repeatPill)
+        queueHeaderBar.addSubview(autoplayPill)
 
         // 6. Lyrics / Queue Table
         overlayTableView.translatesAutoresizingMaskIntoConstraints = false
@@ -558,14 +566,19 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 queueTitleLabel.leadingAnchor.constraint(equalTo: queueHeaderBar.leadingAnchor),
                 queueTitleLabel.centerYAnchor.constraint(equalTo: queueHeaderBar.centerYAnchor),
 
-                repeatPill.trailingAnchor.constraint(equalTo: queueHeaderBar.trailingAnchor),
+                autoplayPill.trailingAnchor.constraint(equalTo: queueHeaderBar.trailingAnchor),
+                autoplayPill.centerYAnchor.constraint(equalTo: queueHeaderBar.centerYAnchor),
+                autoplayPill.widthAnchor.constraint(equalToConstant: 42),
+                autoplayPill.heightAnchor.constraint(equalToConstant: 32),
+
+                repeatPill.trailingAnchor.constraint(equalTo: autoplayPill.leadingAnchor, constant: -8),
                 repeatPill.centerYAnchor.constraint(equalTo: queueHeaderBar.centerYAnchor),
-                repeatPill.widthAnchor.constraint(equalToConstant: 44),
+                repeatPill.widthAnchor.constraint(equalToConstant: 42),
                 repeatPill.heightAnchor.constraint(equalToConstant: 32),
 
                 shufflePill.trailingAnchor.constraint(equalTo: repeatPill.leadingAnchor, constant: -8),
                 shufflePill.centerYAnchor.constraint(equalTo: queueHeaderBar.centerYAnchor),
-                shufflePill.widthAnchor.constraint(equalToConstant: 44),
+                shufflePill.widthAnchor.constraint(equalToConstant: 42),
                 shufflePill.heightAnchor.constraint(equalToConstant: 32),
 
                 overlayTableView.topAnchor.constraint(equalTo: queueHeaderBar.bottomAnchor, constant: 8),
@@ -630,6 +643,8 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         qualityPillButton.setTitle(badge, for: .normal)
         let pillColor = pm.isLosslessActive || pm.isUsingExternalAudio ? Theme.losslessBadge : UIColor(white: 1.0, alpha: 0.92)
         qualityPillButton.setTitleColor(pillColor, for: .normal)
+        qualityPillButton.isHidden = !LibraryStore.shared.showTechnicalSpecs
+        volumeView.isHidden = LibraryStore.shared.hideVolumeBar
 
         let isFav = LibraryStore.shared.isFavorite(track)
         favoriteButton.setImage(IconFactory.image(isFav ? .heartFilled : .heart, size: 16, color: isFav ? Theme.accent : .white), for: .normal)
@@ -650,17 +665,26 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         repeatPill.backgroundColor = (pm.repeatMode != .off) ? UIColor.white : UIColor(white: 1.0, alpha: 0.14)
         repeatPill.tintColor = (pm.repeatMode == .one) ? Theme.accent : (pm.repeatMode == .all ? .black : .white)
 
-        // Apple Music spring scale on artwork
-        UIView.animate(
-            withDuration: 0.45,
-            delay: 0,
-            usingSpringWithDamping: 0.76,
-            initialSpringVelocity: 0.4,
-            options: [.allowUserInteraction],
-            animations: {
-                self.artworkContainer.transform = pm.isPlaying ? .identity : CGAffineTransform(scaleX: 0.80, y: 0.80)
-            }
-        )
+        let autoOn = LibraryStore.shared.autoplayEnabled
+        autoplayPill.backgroundColor = autoOn ? UIColor.white : UIColor(white: 1.0, alpha: 0.14)
+        autoplayPill.setTitleColor(autoOn ? .black : .white, for: .normal)
+
+        // Apple Music spring scale on artwork (respects Reduce Animations)
+        let targetTransform = pm.isPlaying ? CGAffineTransform.identity : CGAffineTransform(scaleX: 0.80, y: 0.80)
+        if LibraryStore.shared.reduceAnimations {
+            self.artworkContainer.transform = targetTransform
+        } else {
+            UIView.animate(
+                withDuration: 0.45,
+                delay: 0,
+                usingSpringWithDamping: 0.76,
+                initialSpringVelocity: 0.4,
+                options: [.allowUserInteraction],
+                animations: {
+                    self.artworkContainer.transform = targetTransform
+                }
+            )
+        }
 
         if pm.isPlaying {
             motionPlayer?.play()
@@ -866,6 +890,12 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         AudioPlayerManager.shared.cycleRepeatMode()
     }
 
+    @objc private func handleToggleAutoplay() {
+        animateBounce(autoplayPill)
+        LibraryStore.shared.autoplayEnabled.toggle()
+        refreshPlayerState()
+    }
+
     @objc private func handleFavorite() {
         animateBounce(favoriteButton, scale: 1.25)
         if let track = AudioPlayerManager.shared.currentTrack {
@@ -949,11 +979,19 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
 
     // MARK: - UITableViewDataSource / Delegate
 
+    private var queueDisplayStartIndex: Int {
+        let pm = AudioPlayerManager.shared
+        if LibraryStore.shared.showQueueHistory || pm.currentIndex < 0 {
+            return 0
+        }
+        return min(pm.currentIndex, max(0, pm.queue.count - 1))
+    }
+
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch mode {
         case .artwork: return 0
         case .lyrics: return lyricsResult?.lines.count ?? 0
-        case .queue: return AudioPlayerManager.shared.queue.count
+        case .queue: return max(0, AudioPlayerManager.shared.queue.count - queueDisplayStartIndex)
         }
     }
 
@@ -970,15 +1008,17 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 let baseSize: CGFloat = isPad ? 27 : 22
                 let activeSize: CGFloat = isPad ? 32 : 26
                 cell.textLabel?.font = UIFont.systemFont(ofSize: isCurrent ? activeSize : baseSize, weight: .bold)
-                cell.textLabel?.textColor = isCurrent ? .white : UIColor(white: 1.0, alpha: 0.36)
+                let inactiveAlpha: CGFloat = LibraryStore.shared.dimInactiveLyrics ? 0.34 : 0.78
+                cell.textLabel?.textColor = isCurrent ? .white : UIColor(white: 1.0, alpha: inactiveAlpha)
             }
             return cell
         }
 
         let cell = tableView.dequeueReusableCell(withIdentifier: TrackTableViewCell.reuseId, for: indexPath) as! TrackTableViewCell
         let pm = AudioPlayerManager.shared
-        let track = pm.queue[indexPath.row]
-        cell.configure(with: track, isActive: indexPath.row == pm.currentIndex) { [weak self] in
+        let realIdx = queueDisplayStartIndex + indexPath.row
+        let track = pm.queue[realIdx]
+        cell.configure(with: track, isActive: realIdx == pm.currentIndex) { [weak self] in
             guard let self = self else { return }
             TrackMenuHelper.presentMenu(for: track, from: self)
         }
@@ -992,7 +1032,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         if mode == .queue {
-            AudioPlayerManager.shared.jumpToQueueIndex(indexPath.row)
+            AudioPlayerManager.shared.jumpToQueueIndex(queueDisplayStartIndex + indexPath.row)
         } else if mode == .lyrics, let time = lyricsResult?.lines[indexPath.row].time {
             AudioPlayerManager.shared.seek(to: time)
         }
@@ -1048,10 +1088,15 @@ private final class ArtworkMeshBackdropView: UIView {
     func update(from artwork: UIImage) {
         let colors = sampleQuadrantColors(from: artwork)
         let meshImage = renderBlobs(colors: colors, size: CGSize(width: 240, height: 420))
-        UIView.transition(with: self, duration: 0.55, options: .transitionCrossDissolve, animations: {
+        if LibraryStore.shared.reduceAnimations {
             self.bgImageView.image = artwork
             self.blobImageView.image = meshImage
-        })
+        } else {
+            UIView.transition(with: self, duration: 0.55, options: .transitionCrossDissolve, animations: {
+                self.bgImageView.image = artwork
+                self.blobImageView.image = meshImage
+            })
+        }
     }
 
     private func sampleQuadrantColors(from image: UIImage) -> [UIColor] {

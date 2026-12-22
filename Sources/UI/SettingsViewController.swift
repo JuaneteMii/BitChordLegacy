@@ -1,6 +1,7 @@
+import MobileCoreServices
 import UIKit
 
-final class SettingsViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+final class SettingsViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, UIDocumentPickerDelegate {
     private let tableView = UITableView(frame: .zero, style: .grouped)
 
     override func viewDidLoad() {
@@ -47,18 +48,19 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     }
 
     func numberOfSections(in tableView: UITableView) -> Int {
-        return 8
+        return 9
     }
 
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         switch section {
         case 0: return L10n.t("YouTube Music Account", "Cuenta de YouTube Music")
-        case 1: return L10n.t("Playback & Covers", "Reproducción y Portadas")
+        case 1: return L10n.t("Playback", "Reproducción")
         case 2: return L10n.t("Audio Quality", "Calidad de Audio")
         case 3: return L10n.t("Addons & Lossless Servers", "Addons y Servidores Lossless")
-        case 4: return L10n.t("Appearance", "Apariencia")
-        case 5: return L10n.t("Language", "Idioma")
-        case 6: return L10n.t("Storage", "Almacenamiento")
+        case 4: return L10n.t("Appearance & Player", "Apariencia y Reproductor")
+        case 5: return L10n.t("Your Data", "Tus Datos")
+        case 6: return L10n.t("Language", "Idioma")
+        case 7: return L10n.t("Storage", "Almacenamiento")
         default: return L10n.t("About", "Acerca de")
         }
     }
@@ -82,12 +84,13 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
         case 0: return AuthStore.shared.isSignedIn ? 2 : 1
-        case 1: return 2
+        case 1: return 4
         case 2: return AudioQualityPreference.allCases.count
         case 3: return 1 + LibraryStore.shared.externalSources.count + 1
-        case 4: return AppAppearanceMode.allCases.count
-        case 5: return AppLanguage.allCases.count
-        case 6: return 1
+        case 4: return AppAppearanceMode.allCases.count + 5
+        case 5: return 3
+        case 6: return AppLanguage.allCases.count
+        case 7: return 1
         default: return 2
         }
     }
@@ -128,18 +131,30 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.selectionStyle = .none
             cell.textLabel?.textColor = Theme.textPrimary
             cell.detailTextLabel?.textColor = Theme.textSecondary
+            cell.detailTextLabel?.numberOfLines = 2
             let toggle = UISwitch()
             toggle.onTintColor = Theme.accent
-            if indexPath.row == 0 {
+            switch indexPath.row {
+            case 0:
                 cell.textLabel?.text = L10n.t("Infinite Autoplay", "Reproducción infinita")
                 cell.detailTextLabel?.text = L10n.t("Automatically queue similar songs when the queue ends", "Busca canciones similares automáticamente al terminar")
                 toggle.isOn = LibraryStore.shared.autoplayEnabled
                 toggle.addTarget(self, action: #selector(handleToggleAutoplay(_:)), for: .valueChanged)
-            } else {
-                cell.textLabel?.text = L10n.t("Apple Music Animated Covers", "Portadas animadas de Apple Music")
-                cell.detailTextLabel?.text = L10n.t("Play motion album artwork in Now Playing", "Mostrar portadas animadas en el reproductor")
-                toggle.isOn = LibraryStore.shared.animatedCoversEnabled
-                toggle.addTarget(self, action: #selector(handleToggleAnimatedCovers(_:)), for: .valueChanged)
+            case 1:
+                cell.textLabel?.text = L10n.t("Don't Repeat Songs in Session", "No repetir canciones en esta sesión")
+                cell.detailTextLabel?.text = L10n.t("Autoplay won't suggest songs already played this session", "La reproducción automática evitará canciones ya escuchadas")
+                toggle.isOn = LibraryStore.shared.noRepeatInSession
+                toggle.addTarget(self, action: #selector(handleToggleNoRepeat(_:)), for: .valueChanged)
+            case 2:
+                cell.textLabel?.text = L10n.t("Play Next on Swipe", "Reproducir siguiente al deslizar")
+                cell.detailTextLabel?.text = L10n.t("When off, swiping adds the song to the end of the queue", "Si está desactivado, deslizar añade al final de la cola")
+                toggle.isOn = LibraryStore.shared.swipeToPlayNext
+                toggle.addTarget(self, action: #selector(handleToggleSwipePlayNext(_:)), for: .valueChanged)
+            default:
+                cell.textLabel?.text = L10n.t("Show Queue History", "Mostrar historial de la cola")
+                cell.detailTextLabel?.text = L10n.t("Show previously played songs above Now Playing in queue", "Muestra canciones anteriores encima de la actual en la cola")
+                toggle.isOn = LibraryStore.shared.showQueueHistory
+                toggle.addTarget(self, action: #selector(handleToggleQueueHistory(_:)), for: .valueChanged)
             }
             cell.accessoryView = toggle
             return cell
@@ -203,17 +218,77 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         }
 
         if indexPath.section == 4 {
-            let mode = AppAppearanceMode.allCases[indexPath.row]
-            let cell = UITableViewCell(style: .default, reuseIdentifier: "AppearanceCell")
+            let modes = AppAppearanceMode.allCases
+            if indexPath.row < modes.count {
+                let mode = modes[indexPath.row]
+                let cell = UITableViewCell(style: .default, reuseIdentifier: "AppearanceCell")
+                cell.backgroundColor = Theme.surface
+                cell.textLabel?.text = mode.displayName
+                cell.textLabel?.textColor = Theme.textPrimary
+                cell.tintColor = Theme.accent
+                cell.accessoryType = (LibraryStore.shared.appearanceMode == mode) ? .checkmark : .none
+                return cell
+            }
+            let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "PlayerToggleCell")
             cell.backgroundColor = Theme.surface
-            cell.textLabel?.text = mode.displayName
+            cell.selectionStyle = .none
             cell.textLabel?.textColor = Theme.textPrimary
-            cell.tintColor = Theme.accent
-            cell.accessoryType = (LibraryStore.shared.appearanceMode == mode) ? .checkmark : .none
+            cell.detailTextLabel?.textColor = Theme.textSecondary
+            cell.detailTextLabel?.numberOfLines = 2
+            let toggle = UISwitch()
+            toggle.onTintColor = Theme.accent
+            switch indexPath.row - modes.count {
+            case 0:
+                cell.textLabel?.text = L10n.t("Apple Music Animated Covers", "Portadas animadas de Apple Music")
+                cell.detailTextLabel?.text = L10n.t("Play motion album artwork in Now Playing", "Reproduce el vídeo en bucle en el reproductor")
+                toggle.isOn = LibraryStore.shared.animatedCoversEnabled
+                toggle.addTarget(self, action: #selector(handleToggleAnimatedCovers(_:)), for: .valueChanged)
+            case 1:
+                cell.textLabel?.text = L10n.t("Show Technical Details", "Mostrar datos técnicos")
+                cell.detailTextLabel?.text = L10n.t("Codec & bitrate badge in the player", "Códec y tasa de bits en el reproductor")
+                toggle.isOn = LibraryStore.shared.showTechnicalSpecs
+                toggle.addTarget(self, action: #selector(handleToggleTechSpecs(_:)), for: .valueChanged)
+            case 2:
+                cell.textLabel?.text = L10n.t("Hide Volume Bar", "Ocultar barra de volumen")
+                cell.detailTextLabel?.text = L10n.t("Remove the volume slider from Now Playing", "Quita el control de volumen del reproductor principal")
+                toggle.isOn = LibraryStore.shared.hideVolumeBar
+                toggle.addTarget(self, action: #selector(handleToggleHideVolume(_:)), for: .valueChanged)
+            case 3:
+                cell.textLabel?.text = L10n.t("Dim Inactive Lyrics", "Desenfocar letras no activas")
+                cell.detailTextLabel?.text = L10n.t("Keep focus on the current lyric line", "Mantiene el foco en la línea actual")
+                toggle.isOn = LibraryStore.shared.dimInactiveLyrics
+                toggle.addTarget(self, action: #selector(handleToggleDimLyrics(_:)), for: .valueChanged)
+            default:
+                cell.textLabel?.text = L10n.t("Reduce Animations", "Reducir animaciones")
+                cell.detailTextLabel?.text = L10n.t("Static backdrop in player for older devices", "Detiene las animaciones del fondo del reproductor")
+                toggle.isOn = LibraryStore.shared.reduceAnimations
+                toggle.addTarget(self, action: #selector(handleToggleReduceAnimations(_:)), for: .valueChanged)
+            }
+            cell.accessoryView = toggle
             return cell
         }
 
         if indexPath.section == 5 {
+            let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "DataCell")
+            cell.backgroundColor = Theme.surface
+            cell.textLabel?.textColor = Theme.textPrimary
+            cell.detailTextLabel?.textColor = Theme.textSecondary
+            cell.accessoryType = .disclosureIndicator
+            switch indexPath.row {
+            case 0:
+                cell.textLabel?.text = L10n.t("Annual Summary", "Resumen anual")
+                cell.detailTextLabel?.text = L10n.t("Your top songs, artists & listening time", "Tus canciones, artistas y tiempo de escucha")
+            case 1:
+                cell.textLabel?.text = L10n.t("Export Data (JSON)", "Exportar datos")
+                cell.detailTextLabel?.text = L10n.t("Backup settings, playlists & history to JSON", "Ajustes, playlists e historial en un archivo JSON")
+            default:
+                cell.textLabel?.text = L10n.t("Import Data (JSON)", "Importar datos")
+                cell.detailTextLabel?.text = L10n.t("Restore settings & history from a JSON backup", "Sustituye los ajustes y el historial desde JSON")
+            }
+            return cell
+        }
+
+        if indexPath.section == 6 {
             let lang = AppLanguage.allCases[indexPath.row]
             let cell = UITableViewCell(style: .default, reuseIdentifier: "LangCell")
             cell.backgroundColor = Theme.surface
@@ -224,11 +299,13 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             return cell
         }
 
-        if indexPath.section == 6 {
-            let cell = UITableViewCell(style: .default, reuseIdentifier: "CacheCell")
+        if indexPath.section == 7 {
+            let cell = UITableViewCell(style: .value1, reuseIdentifier: "CacheCell")
             cell.backgroundColor = Theme.surface
-            cell.textLabel?.text = L10n.t("Clear Artwork Cache", "Limpiar caché de carátulas")
+            cell.textLabel?.text = L10n.t("Clear Artwork Cache", "Borrar caché de imágenes")
             cell.textLabel?.textColor = Theme.accent
+            cell.detailTextLabel?.text = ImageLoader.shared.diskCacheSizeFormatted()
+            cell.detailTextLabel?.textColor = Theme.textSecondary
             return cell
         }
 
@@ -239,7 +316,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         cell.detailTextLabel?.textColor = Theme.textSecondary
         if indexPath.row == 0 {
             cell.textLabel?.text = "BitChord Legacy"
-            cell.detailTextLabel?.text = "v2.2.2 (iOS 12+)"
+            cell.detailTextLabel?.text = "v2.3.0 (iOS 12+)"
         } else {
             cell.textLabel?.text = L10n.t("System Version", "Versión del sistema")
             cell.detailTextLabel?.text = "iOS \(UIDevice.current.systemVersion)"
@@ -280,11 +357,24 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 presentSourceEditor(existing: sources[srcIdx])
             }
         } else if indexPath.section == 4 {
-            LibraryStore.shared.appearanceMode = AppAppearanceMode.allCases[indexPath.row]
+            let modes = AppAppearanceMode.allCases
+            if indexPath.row < modes.count {
+                LibraryStore.shared.appearanceMode = modes[indexPath.row]
+            }
         } else if indexPath.section == 5 {
-            LibraryStore.shared.appLanguage = AppLanguage.allCases[indexPath.row]
+            if indexPath.row == 0 {
+                let statsVC = ReplayStatsViewController()
+                navigationController?.pushViewController(statsVC, animated: true)
+            } else if indexPath.row == 1 {
+                exportBackupJSON()
+            } else {
+                importBackupJSON()
+            }
         } else if indexPath.section == 6 {
+            LibraryStore.shared.appLanguage = AppLanguage.allCases[indexPath.row]
+        } else if indexPath.section == 7 {
             ImageLoader.shared.clearCache()
+            tableView.reloadSections(IndexSet(integer: 7), with: .none)
             let alert = UIAlertController(
                 title: L10n.t("Cache Cleared", "Caché limpiada"),
                 message: L10n.t("Cached artwork images have been removed.", "Se eliminaron las carátulas en caché."),
@@ -310,8 +400,81 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         LibraryStore.shared.autoplayEnabled = sender.isOn
     }
 
+    @objc private func handleToggleNoRepeat(_ sender: UISwitch) {
+        LibraryStore.shared.noRepeatInSession = sender.isOn
+    }
+
+    @objc private func handleToggleSwipePlayNext(_ sender: UISwitch) {
+        LibraryStore.shared.swipeToPlayNext = sender.isOn
+    }
+
+    @objc private func handleToggleQueueHistory(_ sender: UISwitch) {
+        LibraryStore.shared.showQueueHistory = sender.isOn
+    }
+
     @objc private func handleToggleAnimatedCovers(_ sender: UISwitch) {
         LibraryStore.shared.animatedCoversEnabled = sender.isOn
+    }
+
+    @objc private func handleToggleTechSpecs(_ sender: UISwitch) {
+        LibraryStore.shared.showTechnicalSpecs = sender.isOn
+    }
+
+    @objc private func handleToggleHideVolume(_ sender: UISwitch) {
+        LibraryStore.shared.hideVolumeBar = sender.isOn
+    }
+
+    @objc private func handleToggleDimLyrics(_ sender: UISwitch) {
+        LibraryStore.shared.dimInactiveLyrics = sender.isOn
+    }
+
+    @objc private func handleToggleReduceAnimations(_ sender: UISwitch) {
+        LibraryStore.shared.reduceAnimations = sender.isOn
+    }
+
+    private func exportBackupJSON() {
+        guard let data = LibraryStore.shared.exportBackupData() else { return }
+        let tempURL = FileManager.default.temporaryDirectory.appendingPathComponent("BitChordLegacy-Backup.json")
+        do {
+            try data.write(to: tempURL, options: .atomic)
+            let act = UIActivityViewController(activityItems: [tempURL], applicationActivities: nil)
+            if let pop = act.popoverPresentationController {
+                pop.sourceView = view
+                pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+            }
+            present(act, animated: true)
+        } catch {
+            let alert = UIAlertController(title: "Error", message: error.localizedDescription, preferredStyle: .alert)
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            present(alert, animated: true)
+        }
+    }
+
+    private func importBackupJSON() {
+        let picker = UIDocumentPickerViewController(documentTypes: [kUTTypeJSON as String, kUTTypePlainText as String], in: .import)
+        picker.delegate = self
+        present(picker, animated: true)
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else { return }
+        let access = url.startAccessingSecurityScopedResource()
+        defer { if access { url.stopAccessingSecurityScopedResource() } }
+        let ok: Bool
+        if let data = try? Data(contentsOf: url) {
+            ok = LibraryStore.shared.importBackupData(data)
+        } else {
+            ok = false
+        }
+        let alert = UIAlertController(
+            title: ok ? L10n.t("Data Imported", "Datos importados") : L10n.t("Import Failed", "Error al importar"),
+            message: ok
+                ? L10n.t("Your settings, playlists and history have been restored.", "Se han restaurado tus ajustes, playlists e historial.")
+                : L10n.t("The selected file is not a valid BitChord JSON backup.", "El archivo seleccionado no es una copia JSON válida."),
+            preferredStyle: .alert
+        )
+        alert.addAction(UIAlertAction(title: "OK", style: .default))
+        present(alert, animated: true)
     }
 
     @objc private func handleToggleJioSaavn(_ sender: UISwitch) {

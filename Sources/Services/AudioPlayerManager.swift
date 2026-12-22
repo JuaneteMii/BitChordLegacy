@@ -31,6 +31,51 @@ final class AudioPlayerManager {
     private var currentProfileIndex: Int = 0
     private var currentArtworkImage: UIImage?
     private var isFetchingAutoplay = false
+    private var sessionPlayedIDs = Set<String>()
+    private var sleepTimer: Timer?
+    private(set) var sleepTimerEndDate: Date?
+    private(set) var sleepTimerAtEndOfTrack: Bool = false
+
+    var isSleepTimerActive: Bool {
+        return sleepTimerAtEndOfTrack || (sleepTimerEndDate != nil)
+    }
+
+    var sleepTimerSummary: String? {
+        if sleepTimerAtEndOfTrack {
+            return L10n.t("End of track", "Al terminar la canción")
+        }
+        if let end = sleepTimerEndDate {
+            let mins = max(1, Int(ceil(end.timeIntervalSinceNow / 60.0)))
+            return "\(mins) min"
+        }
+        return nil
+    }
+
+    func setSleepTimer(minutes: Int) {
+        cancelSleepTimer()
+        let seconds = TimeInterval(minutes * 60)
+        sleepTimerEndDate = Date().addingTimeInterval(seconds)
+        sleepTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
+            self?.sleepTimerEndDate = nil
+            self?.sleepTimer = nil
+            self?.pause()
+        }
+        NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
+    }
+
+    func setSleepTimerAtEndOfTrack() {
+        cancelSleepTimer()
+        sleepTimerAtEndOfTrack = true
+        NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
+    }
+
+    func cancelSleepTimer() {
+        sleepTimer?.invalidate()
+        sleepTimer = nil
+        sleepTimerEndDate = nil
+        sleepTimerAtEndOfTrack = false
+        NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
+    }
 
     private(set) var queue: [Track] = []
     private(set) var currentIndex: Int = -1
@@ -162,6 +207,11 @@ final class AudioPlayerManager {
     }
 
     private func handleTrackFinished() {
+        if sleepTimerAtEndOfTrack {
+            sleepTimerAtEndOfTrack = false
+            pause()
+            return
+        }
         if repeatMode == .one {
             didTriggerEndForToken = nil
             seek(to: 0)
@@ -309,8 +359,11 @@ final class AudioPlayerManager {
             NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
             InnerTubeClient.shared.fetchUpNext(videoId: last.id) { [weak self] related in
                 guard let self = self else { return }
-                let existing = Set(self.queue.map { $0.id })
-                let fresh = related.filter { !existing.contains($0.id) }
+                var excluded = Set(self.queue.map { $0.id })
+                if LibraryStore.shared.noRepeatInSession {
+                    excluded.formUnion(self.sessionPlayedIDs)
+                }
+                let fresh = related.filter { !excluded.contains($0.id) }
                 if !fresh.isEmpty {
                     self.queue.append(contentsOf: fresh)
                     self.currentIndex += 1
@@ -338,8 +391,11 @@ final class AudioPlayerManager {
         InnerTubeClient.shared.fetchUpNext(videoId: track.id) { [weak self] related in
             guard let self = self else { return }
             self.isFetchingAutoplay = false
-            let existing = Set(self.queue.map { $0.id })
-            let fresh = related.filter { !existing.contains($0.id) }
+            var excluded = Set(self.queue.map { $0.id })
+            if LibraryStore.shared.noRepeatInSession {
+                excluded.formUnion(self.sessionPlayedIDs)
+            }
+            let fresh = related.filter { !excluded.contains($0.id) }
             if !fresh.isEmpty {
                 self.queue.append(contentsOf: fresh)
                 NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
@@ -394,6 +450,7 @@ final class AudioPlayerManager {
         currentArtworkImage = nil
 
         player.pause()
+        sessionPlayedIDs.insert(track.id)
         LibraryStore.shared.recordPlayed(track)
         NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
         fetchInfiniteAutoplayIfNeeded()

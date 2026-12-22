@@ -298,4 +298,10 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
             LibraryStore.shared.deletePlaylist(id: pl.id)
         }
     }
+
+    func tableView(_ tableView: UITableView, leadingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        guard activeSections[indexPath.section] == .recent,
+              indexPath.row < LibraryStore.shared.recentlyPlayed.count else { return nil }
+        return TrackMenuHelper.makeLeadingSwipeConfiguration(for: LibraryStore.shared.recentlyPlayed[indexPath.row])
+    }
 }

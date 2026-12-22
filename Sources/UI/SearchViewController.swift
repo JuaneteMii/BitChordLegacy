@@ -260,4 +260,17 @@ final class SearchViewController: UIViewController, UISearchBarDelegate, UITable
             }
         }
     }
+
+    func tableView(_ tableView: UITableView, leadingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        switch activeSections[indexPath.section] {
+        case .external:
+            guard indexPath.row < externalTracks.count else { return nil }
+            return TrackMenuHelper.makeLeadingSwipeConfiguration(for: externalTracks[indexPath.row])
+        case .tracks:
+            guard indexPath.row < tracks.count else { return nil }
+            return TrackMenuHelper.makeLeadingSwipeConfiguration(for: tracks[indexPath.row])
+        case .collections:
+            return nil
+        }
+    }
 }

@@ -55,46 +55,56 @@ final class CollectionDetailViewController: UIViewController, UITableViewDataSou
         tableView.tableFooterView = UIView()
         tableView.register(TrackTableViewCell.self, forCellReuseIdentifier: TrackTableViewCell.reuseId)
 
-        let header = UIView(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: 290))
+        let header = UIView(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: 360))
         header.backgroundColor = Theme.background
+
+        let artShadow = UIView()
+        artShadow.translatesAutoresizingMaskIntoConstraints = false
+        artShadow.layer.shadowColor = UIColor.black.cgColor
+        artShadow.layer.shadowOpacity = 0.28
+        artShadow.layer.shadowRadius = 18
+        artShadow.layer.shadowOffset = CGSize(width: 0, height: 10)
 
         headerArtwork.translatesAutoresizingMaskIntoConstraints = false
         headerArtwork.contentMode = .scaleAspectFill
         headerArtwork.clipsToBounds = true
-        headerArtwork.layer.cornerRadius = 12
+        headerArtwork.layer.cornerRadius = 10
         headerArtwork.backgroundColor = Theme.surface
-        headerArtwork.image = IconFactory.image(.musicNote, size: 42, color: Theme.textTertiary)
+        headerArtwork.image = IconFactory.image(.musicNote, size: 48, color: Theme.textTertiary)
+        artShadow.addSubview(headerArtwork)
 
         headerTitleLabel.translatesAutoresizingMaskIntoConstraints = false
-        headerTitleLabel.font = UIFont.systemFont(ofSize: 20, weight: .bold)
+        headerTitleLabel.font = UIFont.systemFont(ofSize: 21, weight: .bold)
         headerTitleLabel.textColor = Theme.textPrimary
         headerTitleLabel.textAlignment = .center
         headerTitleLabel.numberOfLines = 2
         headerTitleLabel.text = collection?.title ?? localPlaylistTitle
 
         headerSubtitleLabel.translatesAutoresizingMaskIntoConstraints = false
-        headerSubtitleLabel.font = UIFont.systemFont(ofSize: 13, weight: .medium)
-        headerSubtitleLabel.textColor = Theme.textSecondary
+        headerSubtitleLabel.font = UIFont.systemFont(ofSize: 15, weight: .medium)
+        headerSubtitleLabel.textColor = Theme.accent
         headerSubtitleLabel.textAlignment = .center
         headerSubtitleLabel.text = collection?.subtitle
 
         let playBtn = UIButton(type: .system)
         playBtn.translatesAutoresizingMaskIntoConstraints = false
-        playBtn.setTitle("  Play", for: .normal)
-        playBtn.setImage(IconFactory.image(.play, size: 16, color: .white), for: .normal)
-        playBtn.tintColor = .white
-        playBtn.backgroundColor = Theme.accent
-        playBtn.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        playBtn.setTitle("  \(L10n.t("Play", "Reproducir"))", for: .normal)
+        playBtn.setImage(IconFactory.image(.play, size: 15, color: Theme.accent), for: .normal)
+        playBtn.tintColor = Theme.accent
+        playBtn.setTitleColor(Theme.accent, for: .normal)
+        playBtn.backgroundColor = Theme.surface
+        playBtn.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
         playBtn.layer.cornerRadius = 10
         playBtn.addTarget(self, action: #selector(playAll), for: .touchUpInside)
 
         let shuffleBtn = UIButton(type: .system)
         shuffleBtn.translatesAutoresizingMaskIntoConstraints = false
-        shuffleBtn.setTitle("  Shuffle", for: .normal)
-        shuffleBtn.setImage(IconFactory.image(.shuffle, size: 16, color: Theme.accent), for: .normal)
+        shuffleBtn.setTitle("  \(L10n.t("Shuffle", "Aleatorio"))", for: .normal)
+        shuffleBtn.setImage(IconFactory.image(.shuffle, size: 15, color: Theme.accent), for: .normal)
         shuffleBtn.tintColor = Theme.accent
+        shuffleBtn.setTitleColor(Theme.accent, for: .normal)
         shuffleBtn.backgroundColor = Theme.surface
-        shuffleBtn.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        shuffleBtn.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
         shuffleBtn.layer.cornerRadius = 10
         shuffleBtn.addTarget(self, action: #selector(shuffleAll), for: .touchUpInside)
 
@@ -102,20 +112,25 @@ final class CollectionDetailViewController: UIViewController, UITableViewDataSou
         btnStack.translatesAutoresizingMaskIntoConstraints = false
         btnStack.axis = .horizontal
         btnStack.distribution = .fillEqually
-        btnStack.spacing = 12
+        btnStack.spacing = 14
 
-        header.addSubview(headerArtwork)
+        header.addSubview(artShadow)
         header.addSubview(headerTitleLabel)
         header.addSubview(headerSubtitleLabel)
         header.addSubview(btnStack)
 
         NSLayoutConstraint.activate([
-            headerArtwork.topAnchor.constraint(equalTo: header.topAnchor, constant: 12),
-            headerArtwork.centerXAnchor.constraint(equalTo: header.centerXAnchor),
-            headerArtwork.widthAnchor.constraint(equalToConstant: 140),
-            headerArtwork.heightAnchor.constraint(equalToConstant: 140),
+            artShadow.topAnchor.constraint(equalTo: header.topAnchor, constant: 12),
+            artShadow.centerXAnchor.constraint(equalTo: header.centerXAnchor),
+            artShadow.widthAnchor.constraint(equalToConstant: 204),
+            artShadow.heightAnchor.constraint(equalToConstant: 204),
 
-            headerTitleLabel.topAnchor.constraint(equalTo: headerArtwork.bottomAnchor, constant: 12),
+            headerArtwork.topAnchor.constraint(equalTo: artShadow.topAnchor),
+            headerArtwork.bottomAnchor.constraint(equalTo: artShadow.bottomAnchor),
+            headerArtwork.leadingAnchor.constraint(equalTo: artShadow.leadingAnchor),
+            headerArtwork.trailingAnchor.constraint(equalTo: artShadow.trailingAnchor),
+
+            headerTitleLabel.topAnchor.constraint(equalTo: artShadow.bottomAnchor, constant: 14),
             headerTitleLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 20),
             headerTitleLabel.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -20),
 
@@ -123,10 +138,10 @@ final class CollectionDetailViewController: UIViewController, UITableViewDataSou
             headerSubtitleLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 20),
             headerSubtitleLabel.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -20),
 
-            btnStack.topAnchor.constraint(equalTo: headerSubtitleLabel.bottomAnchor, constant: 14),
+            btnStack.topAnchor.constraint(equalTo: headerSubtitleLabel.bottomAnchor, constant: 16),
             btnStack.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 20),
             btnStack.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -20),
-            btnStack.heightAnchor.constraint(equalToConstant: 44)
+            btnStack.heightAnchor.constraint(equalToConstant: 46)
         ])
 
         tableView.tableHeaderView = header
@@ -202,5 +217,10 @@ final class CollectionDetailViewController: UIViewController, UITableViewDataSou
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
         AudioPlayerManager.shared.play(track: tracks[indexPath.row], queue: tracks, startIndex: indexPath.row)
+    }
+
+    func tableView(_ tableView: UITableView, leadingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        guard indexPath.row < tracks.count else { return nil }
+        return TrackMenuHelper.makeLeadingSwipeConfiguration(for: tracks[indexPath.row])
     }
 }

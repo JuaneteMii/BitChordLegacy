@@ -51,7 +51,7 @@ final class ArtistDetailViewController: UIViewController, UITableViewDataSource,
         tableView.register(TrackTableViewCell.self, forCellReuseIdentifier: TrackTableViewCell.reuseId)
         tableView.register(ArtistCollectionRowCell.self, forCellReuseIdentifier: ArtistCollectionRowCell.reuseId)
 
-        let header = UIView(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: 300))
+        let header = UIView(frame: CGRect(x: 0, y: 0, width: view.bounds.width, height: 280))
         header.backgroundColor = Theme.background
 
         bannerImageView.translatesAutoresizingMaskIntoConstraints = false
@@ -61,71 +61,58 @@ final class ArtistDetailViewController: UIViewController, UITableViewDataSource,
 
         bannerGradient.colors = [
             UIColor.clear.cgColor,
-            UIColor.black.withAlphaComponent(0.55).cgColor,
-            UIColor.black.withAlphaComponent(0.85).cgColor
+            UIColor.black.withAlphaComponent(0.45).cgColor,
+            UIColor.black.withAlphaComponent(0.82).cgColor
         ]
-        bannerGradient.locations = [0.25, 0.72, 1.0]
+        bannerGradient.locations = [0.30, 0.72, 1.0]
         bannerImageView.layer.addSublayer(bannerGradient)
 
         nameLabel.translatesAutoresizingMaskIntoConstraints = false
         nameLabel.text = initialName
-        nameLabel.font = UIFont.systemFont(ofSize: 30, weight: .bold)
+        nameLabel.font = UIFont.systemFont(ofSize: 32, weight: .bold)
         nameLabel.textColor = .white
         nameLabel.numberOfLines = 2
 
         subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
         subtitleLabel.font = UIFont.systemFont(ofSize: 13, weight: .medium)
-        subtitleLabel.textColor = UIColor(white: 1.0, alpha: 0.78)
+        subtitleLabel.textColor = UIColor(white: 1.0, alpha: 0.80)
 
-        let playBtn = UIButton(type: .system)
-        playBtn.translatesAutoresizingMaskIntoConstraints = false
-        playBtn.setTitle("  \(L10n.t("Play", "Reproducir"))", for: .normal)
-        playBtn.setImage(IconFactory.image(.play, size: 16, color: .white), for: .normal)
-        playBtn.tintColor = .white
-        playBtn.backgroundColor = Theme.accent
-        playBtn.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
-        playBtn.layer.cornerRadius = 10
-        playBtn.addTarget(self, action: #selector(handlePlay), for: .touchUpInside)
-
-        let shuffleBtn = UIButton(type: .system)
-        shuffleBtn.translatesAutoresizingMaskIntoConstraints = false
-        shuffleBtn.setTitle("  \(L10n.t("Shuffle", "Aleatorio"))", for: .normal)
-        shuffleBtn.setImage(IconFactory.image(.shuffle, size: 16, color: Theme.accent), for: .normal)
-        shuffleBtn.tintColor = Theme.accent
-        shuffleBtn.backgroundColor = Theme.surface
-        shuffleBtn.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
-        shuffleBtn.layer.cornerRadius = 10
-        shuffleBtn.addTarget(self, action: #selector(handleShuffle), for: .touchUpInside)
-
-        let btnStack = UIStackView(arrangedSubviews: [playBtn, shuffleBtn])
-        btnStack.translatesAutoresizingMaskIntoConstraints = false
-        btnStack.axis = .horizontal
-        btnStack.distribution = .fillEqually
-        btnStack.spacing = 12
+        // Classic Apple Music iOS 13 floating red circular Play button on bottom-right of hero banner
+        let heroPlayCircle = UIButton(type: .system)
+        heroPlayCircle.translatesAutoresizingMaskIntoConstraints = false
+        heroPlayCircle.setImage(IconFactory.image(.play, size: 18, color: .white), for: .normal)
+        heroPlayCircle.tintColor = .white
+        heroPlayCircle.backgroundColor = Theme.accent
+        heroPlayCircle.layer.cornerRadius = 22
+        heroPlayCircle.layer.shadowColor = UIColor.black.cgColor
+        heroPlayCircle.layer.shadowOpacity = 0.35
+        heroPlayCircle.layer.shadowRadius = 8
+        heroPlayCircle.layer.shadowOffset = CGSize(width: 0, height: 3)
+        heroPlayCircle.addTarget(self, action: #selector(handlePlay), for: .touchUpInside)
 
         header.addSubview(bannerImageView)
         header.addSubview(nameLabel)
         header.addSubview(subtitleLabel)
-        header.addSubview(btnStack)
+        header.addSubview(heroPlayCircle)
 
         NSLayoutConstraint.activate([
             bannerImageView.topAnchor.constraint(equalTo: header.topAnchor),
             bannerImageView.leadingAnchor.constraint(equalTo: header.leadingAnchor),
             bannerImageView.trailingAnchor.constraint(equalTo: header.trailingAnchor),
-            bannerImageView.heightAnchor.constraint(equalToConstant: 230),
+            bannerImageView.bottomAnchor.constraint(equalTo: header.bottomAnchor),
 
-            btnStack.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 16),
-            btnStack.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -16),
-            btnStack.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -10),
-            btnStack.heightAnchor.constraint(equalToConstant: 44),
+            heroPlayCircle.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -16),
+            heroPlayCircle.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -16),
+            heroPlayCircle.widthAnchor.constraint(equalToConstant: 44),
+            heroPlayCircle.heightAnchor.constraint(equalToConstant: 44),
 
             subtitleLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 16),
-            subtitleLabel.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -16),
-            subtitleLabel.bottomAnchor.constraint(equalTo: btnStack.topAnchor, constant: -12),
+            subtitleLabel.trailingAnchor.constraint(equalTo: heroPlayCircle.leadingAnchor, constant: -12),
+            subtitleLabel.bottomAnchor.constraint(equalTo: header.bottomAnchor, constant: -14),
 
             nameLabel.leadingAnchor.constraint(equalTo: header.leadingAnchor, constant: 16),
-            nameLabel.trailingAnchor.constraint(equalTo: header.trailingAnchor, constant: -16),
-            nameLabel.bottomAnchor.constraint(equalTo: subtitleLabel.topAnchor, constant: -4)
+            nameLabel.trailingAnchor.constraint(equalTo: heroPlayCircle.leadingAnchor, constant: -12),
+            nameLabel.bottomAnchor.constraint(equalTo: subtitleLabel.topAnchor, constant: -3)
         ])
 
         tableView.tableHeaderView = header
@@ -263,6 +250,13 @@ final class ArtistDetailViewController: UIViewController, UITableViewDataSource,
         if hasTopSongs && indexPath.section == 0, let songs = profile?.topSongs {
             AudioPlayerManager.shared.play(track: songs[indexPath.row], queue: songs, startIndex: indexPath.row)
         }
+    }
+
+    func tableView(_ tableView: UITableView, leadingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
+        guard hasTopSongs && indexPath.section == 0, let songs = profile?.topSongs, indexPath.row < songs.count else {
+            return nil
+        }
+        return TrackMenuHelper.makeLeadingSwipeConfiguration(for: songs[indexPath.row])
     }
 }
 

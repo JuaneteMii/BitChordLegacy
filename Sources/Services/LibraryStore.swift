@@ -30,6 +30,17 @@ final class LibraryStore {
         var appearanceMode: AppAppearanceMode?
         var autoplayEnabled: Bool?
         var animatedCoversEnabled: Bool?
+        var showTechnicalSpecs: Bool?
+        var hideVolumeBar: Bool?
+        var reduceAnimations: Bool?
+        var dimInactiveLyrics: Bool?
+        var swipeToPlayNext: Bool?
+        var noRepeatInSession: Bool?
+        var showQueueHistory: Bool?
+        var playCounts: [String: Int]?
+        var artistPlayCounts: [String: Int]?
+        var playedTracksCache: [String: Track]?
+        var totalListeningSeconds: TimeInterval?
     }
 
     private let stateFileURL: URL
@@ -70,7 +81,32 @@ final class LibraryStore {
     var animatedCoversEnabled: Bool = true {
         didSet { save() }
     }
+    var showTechnicalSpecs: Bool = true {
+        didSet { save() }
+    }
+    var hideVolumeBar: Bool = false {
+        didSet { save() }
+    }
+    var reduceAnimations: Bool = false {
+        didSet { save() }
+    }
+    var dimInactiveLyrics: Bool = true {
+        didSet { save() }
+    }
+    var swipeToPlayNext: Bool = true {
+        didSet { save() }
+    }
+    var noRepeatInSession: Bool = true {
+        didSet { save() }
+    }
+    var showQueueHistory: Bool = false {
+        didSet { save() }
+    }
     private(set) var originalAudioTrackIDs = Set<String>()
+    private(set) var playCounts: [String: Int] = [:]
+    private(set) var artistPlayCounts: [String: Int] = [:]
+    private(set) var playedTracksCache: [String: Track] = [:]
+    private(set) var totalListeningSeconds: TimeInterval = 0
 
     private init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
@@ -99,10 +135,21 @@ final class LibraryStore {
         appearanceMode = state.appearanceMode ?? .dark
         autoplayEnabled = state.autoplayEnabled ?? true
         animatedCoversEnabled = state.animatedCoversEnabled ?? true
+        showTechnicalSpecs = state.showTechnicalSpecs ?? true
+        hideVolumeBar = state.hideVolumeBar ?? false
+        reduceAnimations = state.reduceAnimations ?? false
+        dimInactiveLyrics = state.dimInactiveLyrics ?? true
+        swipeToPlayNext = state.swipeToPlayNext ?? true
+        noRepeatInSession = state.noRepeatInSession ?? true
+        showQueueHistory = state.showQueueHistory ?? false
+        playCounts = state.playCounts ?? [:]
+        artistPlayCounts = state.artistPlayCounts ?? [:]
+        playedTracksCache = state.playedTracksCache ?? [:]
+        totalListeningSeconds = state.totalListeningSeconds ?? 0
     }
 
-    private func save() {
-        let state = PersistedState(
+    private func buildPersistedState() -> PersistedState {
+        return PersistedState(
             favorites: favorites,
             recentlyPlayed: recentlyPlayed,
             playlists: playlists,
@@ -114,8 +161,23 @@ final class LibraryStore {
             originalAudioTrackIDs: Array(originalAudioTrackIDs),
             appearanceMode: appearanceMode,
             autoplayEnabled: autoplayEnabled,
-            animatedCoversEnabled: animatedCoversEnabled
+            animatedCoversEnabled: animatedCoversEnabled,
+            showTechnicalSpecs: showTechnicalSpecs,
+            hideVolumeBar: hideVolumeBar,
+            reduceAnimations: reduceAnimations,
+            dimInactiveLyrics: dimInactiveLyrics,
+            swipeToPlayNext: swipeToPlayNext,
+            noRepeatInSession: noRepeatInSession,
+            showQueueHistory: showQueueHistory,
+            playCounts: playCounts,
+            artistPlayCounts: artistPlayCounts,
+            playedTracksCache: playedTracksCache,
+            totalListeningSeconds: totalListeningSeconds
         )
+    }
+
+    private func save() {
+        let state = buildPersistedState()
         ioQueue.async { [stateFileURL] in
             if let data = try? JSONEncoder().encode(state) {
                 try? data.write(to: stateFileURL, options: .atomic)
@@ -149,7 +211,77 @@ final class LibraryStore {
         if recentlyPlayed.count > 50 {
             recentlyPlayed = Array(recentlyPlayed.prefix(50))
         }
+        playCounts[track.id, default: 0] += 1
+        playedTracksCache[track.id] = track
+        let artistKey = track.artist.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !artistKey.isEmpty {
+            artistPlayCounts[artistKey, default: 0] += 1
+        }
+        totalListeningSeconds += (track.durationSeconds > 15 ? track.durationSeconds : 180)
         save()
+    }
+
+    // MARK: - Listening Stats (Resumen anual / Replay)
+
+    var totalPlayCount: Int {
+        return playCounts.values.reduce(0, +)
+    }
+
+    func topPlayedTracks(limit: Int = 25) -> [(track: Track, count: Int)] {
+        return playCounts
+            .sorted { $0.value > $1.value }
+            .prefix(limit)
+            .compactMap { id, count in
+                guard let t = playedTracksCache[id] ?? recentlyPlayed.first(where: { $0.id == id }) ?? favorites.first(where: { $0.id == id }) else {
+                    return nil
+                }
+                return (track: t, count: count)
+            }
+    }
+
+    func topPlayedArtists(limit: Int = 15) -> [(artist: String, count: Int)] {
+        return artistPlayCounts
+            .sorted { $0.value > $1.value }
+            .prefix(limit)
+            .map { (artist: $0.key, count: $0.value) }
+    }
+
+    // MARK: - JSON Backup Export & Import
+
+    func exportBackupData() -> Data? {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted]
+        return try? encoder.encode(buildPersistedState())
+    }
+
+    func importBackupData(_ data: Data) -> Bool {
+        guard let state = try? JSONDecoder().decode(PersistedState.self, from: data) else {
+            return false
+        }
+        favorites = state.favorites
+        recentlyPlayed = state.recentlyPlayed
+        playlists = state.playlists
+        externalSources = state.externalSources
+        audioQuality = state.audioQuality
+        jioSaavnEnabled = state.jioSaavnEnabled ?? true
+        appLanguage = state.appLanguage ?? .system
+        originalAudioTrackIDs = Set(state.originalAudioTrackIDs ?? [])
+        appearanceMode = state.appearanceMode ?? .dark
+        autoplayEnabled = state.autoplayEnabled ?? true
+        animatedCoversEnabled = state.animatedCoversEnabled ?? true
+        showTechnicalSpecs = state.showTechnicalSpecs ?? true
+        hideVolumeBar = state.hideVolumeBar ?? false
+        reduceAnimations = state.reduceAnimations ?? false
+        dimInactiveLyrics = state.dimInactiveLyrics ?? true
+        swipeToPlayNext = state.swipeToPlayNext ?? true
+        noRepeatInSession = state.noRepeatInSession ?? true
+        showQueueHistory = state.showQueueHistory ?? false
+        playCounts = state.playCounts ?? [:]
+        artistPlayCounts = state.artistPlayCounts ?? [:]
+        playedTracksCache = state.playedTracksCache ?? [:]
+        totalListeningSeconds = state.totalListeningSeconds ?? 0
+        save()
+        return true
     }
 
     // MARK: - Playlists
