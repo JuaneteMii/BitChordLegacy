@@ -1,6 +1,8 @@
 # BitChord Legacy (iOS 12.0+)
-
 A native **UIKit (Swift)** music client inspired by BitChord and Apple Music, built from the ground up to run on **iOS 12.0 and later** (compatible with **AppSync**, **TrollStore**, and Sideloadly).
+
+<img width="4721" height="2851" alt="banner" src="https://github.com/user-attachments/assets/af7f7bed-4930-4729-b10e-d2aba54d86b2" />
+
 
 ## Features
 - **True iOS 12.0+ support (arm64):** 100% UIKit with zero SwiftUI or iOS 13–18-only APIs.
