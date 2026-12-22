@@ -437,7 +437,7 @@ private final class LibraryArtRowCell: UITableViewCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         task?.cancel()
-        artView.image = IconFactory.image(.musicNote, size: 22, color: Theme.textTertiary)
+        artView.image = IconFactory.artworkPlaceholder
     }
 
     func configure(title: String, subtitle: String, artworkURL: URL?, circular: Bool) {
@@ -447,7 +447,7 @@ private final class LibraryArtRowCell: UITableViewCell {
         titleLbl.text = title
         subLbl.text = subtitle
         artView.layer.cornerRadius = circular ? 27 : 7
-        artView.image = IconFactory.image(.musicNote, size: 22, color: Theme.textTertiary)
+        artView.image = IconFactory.artworkPlaceholder
         task?.cancel()
         task = ImageLoader.shared.load(artworkURL) { [weak self] img in
             if let img = img { self?.artView.image = img }
@@ -573,7 +573,7 @@ private final class LibrarySquareCardCell: UICollectionViewCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         task?.cancel()
-        artView.image = IconFactory.image(.musicNote, size: 32, color: Theme.textTertiary)
+        artView.image = IconFactory.artworkPlaceholder
     }
 
     func configure(title: String, subtitle: String, artworkURL: URL?) {
@@ -581,7 +581,7 @@ private final class LibrarySquareCardCell: UICollectionViewCell {
         subLbl.textColor = Theme.textSecondary
         titleLbl.text = title
         subLbl.text = subtitle
-        artView.image = IconFactory.image(.musicNote, size: 32, color: Theme.textTertiary)
+        artView.image = IconFactory.artworkPlaceholder
         task?.cancel()
         task = ImageLoader.shared.load(artworkURL) { [weak self] img in
             if let img = img { self?.artView.image = img }

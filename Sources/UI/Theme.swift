@@ -88,6 +88,10 @@ enum Theme {
 
 /// Crisp CoreGraphics vector icons that render identically from iOS 12 to iOS 18+ without requiring SF Symbols.
 enum IconFactory {
+    static var artworkPlaceholder: UIImage? {
+        return UIImage(named: "ArtworkPlaceholder")
+    }
+
     enum Name {
         case home, search, library, settings
         case play, pause, next, previous

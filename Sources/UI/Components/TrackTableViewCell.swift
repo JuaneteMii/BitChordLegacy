@@ -25,7 +25,7 @@ final class TrackTableViewCell: UITableViewCell {
         super.prepareForReuse()
         imageTask?.cancel()
         imageTask = nil
-        artworkView.image = IconFactory.image(.musicNote, size: 22, color: Theme.textTertiary)
+        artworkView.image = IconFactory.artworkPlaceholder
         onMoreTap = nil
     }
 
@@ -42,7 +42,7 @@ final class TrackTableViewCell: UITableViewCell {
         artworkView.layer.cornerRadius = 8
         artworkView.backgroundColor = Theme.surface
         artworkView.tintColor = Theme.textTertiary
-        artworkView.image = IconFactory.image(.musicNote, size: 22, color: Theme.textTertiary)
+        artworkView.image = IconFactory.artworkPlaceholder
 
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.font = UIFont.systemFont(ofSize: 15, weight: .semibold)

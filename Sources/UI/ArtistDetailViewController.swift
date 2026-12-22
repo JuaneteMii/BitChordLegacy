@@ -368,14 +368,14 @@ private final class ArtistCardCell: UICollectionViewCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         task?.cancel()
-        imageView.image = IconFactory.image(.musicNote, size: 28, color: Theme.textTertiary)
+        imageView.image = IconFactory.artworkPlaceholder
     }
 
     func configure(with col: MusicCollection) {
         titleLabel.text = col.title
         subtitleLabel.text = col.subtitle
         imageView.layer.cornerRadius = (col.kind == .artist) ? (bounds.width / 2.0) : 12
-        imageView.image = IconFactory.image(.musicNote, size: 28, color: Theme.textTertiary)
+        imageView.image = IconFactory.artworkPlaceholder
         task = ImageLoader.shared.load(col.artworkURL) { [weak self] img in
             if let img = img { self?.imageView.image = img }
         }

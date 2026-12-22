@@ -439,13 +439,13 @@ private final class HeroCardCell: UICollectionViewCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         task?.cancel()
-        imageView.image = IconFactory.image(.musicNote, size: 36, color: Theme.textTertiary)
+        imageView.image = IconFactory.artworkPlaceholder
     }
 
     func configure(with col: MusicCollection) {
         titleLabel.text = col.title
         subtitleLabel.text = col.subtitle
-        imageView.image = IconFactory.image(.musicNote, size: 36, color: Theme.textTertiary)
+        imageView.image = IconFactory.artworkPlaceholder
         task = ImageLoader.shared.load(col.artworkURL) { [weak self] img in
             if let img = img { self?.imageView.image = img }
         }
@@ -629,7 +629,7 @@ private final class SquareArtworkCardCell: UICollectionViewCell {
     override func prepareForReuse() {
         super.prepareForReuse()
         task?.cancel()
-        imageView.image = IconFactory.image(.musicNote, size: 28, color: Theme.textTertiary)
+        imageView.image = IconFactory.artworkPlaceholder
     }
 
     func configure(title: String, subtitle: String, artworkURL: URL?) {
@@ -638,7 +638,7 @@ private final class SquareArtworkCardCell: UICollectionViewCell {
         subtitleLabel.text = subtitle
         subtitleLabel.textColor = Theme.textSecondary
         imageView.backgroundColor = Theme.surface
-        imageView.image = IconFactory.image(.musicNote, size: 28, color: Theme.textTertiary)
+        imageView.image = IconFactory.artworkPlaceholder
         task = ImageLoader.shared.load(artworkURL) { [weak self] img in
             if let img = img { self?.imageView.image = img }
         }

@@ -70,7 +70,7 @@ final class CollectionDetailViewController: UIViewController, UITableViewDataSou
         headerArtwork.clipsToBounds = true
         headerArtwork.layer.cornerRadius = 10
         headerArtwork.backgroundColor = Theme.surface
-        headerArtwork.image = IconFactory.image(.musicNote, size: 48, color: Theme.textTertiary)
+        headerArtwork.image = IconFactory.artworkPlaceholder
         artShadow.addSubview(headerArtwork)
 
         headerTitleLabel.translatesAutoresizingMaskIntoConstraints = false

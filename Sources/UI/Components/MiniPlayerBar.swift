@@ -47,7 +47,7 @@ final class MiniPlayerBar: UIView {
         artworkView.layer.cornerRadius = 7
         artworkView.backgroundColor = Theme.elevated
         artworkView.tintColor = Theme.textTertiary
-        artworkView.image = IconFactory.image(.musicNote, size: 20, color: Theme.textTertiary)
+        artworkView.image = IconFactory.artworkPlaceholder
 
         titleLabel.translatesAutoresizingMaskIntoConstraints = false
         titleLabel.font = UIFont.systemFont(ofSize: 14, weight: .semibold)
@@ -171,7 +171,7 @@ final class MiniPlayerBar: UIView {
         if lastTrackId != track.id {
             lastTrackId = track.id
             imageTask?.cancel()
-            artworkView.image = IconFactory.image(.musicNote, size: 20, color: Theme.textTertiary)
+            artworkView.image = IconFactory.artworkPlaceholder
             imageTask = ImageLoader.shared.load(track.artworkURL) { [weak self] img in
                 if let img = img {
                     self?.artworkView.image = img
