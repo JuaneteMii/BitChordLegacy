@@ -20,8 +20,20 @@ final class MainTabBarController: UITabBarController {
     @objc private func applyTheme() {
         view.backgroundColor = Theme.background
         tabBar.barStyle = Theme.isLight ? .default : .black
-        tabBar.barTintColor = Theme.isLight ? UIColor(white: 0.98, alpha: 0.96) : UIColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 0.96)
+        tabBar.isTranslucent = true
+        tabBar.barTintColor = nil
         tabBar.unselectedItemTintColor = Theme.textSecondary
+        if #available(iOS 13.0, *) {
+            let tabBarApp = UITabBarAppearance()
+            tabBarApp.configureWithDefaultBackground()
+            tabBarApp.backgroundEffect = UIBlurEffect(style: Theme.isLight ? .systemChromeMaterialLight : .systemChromeMaterialDark)
+            tabBarApp.backgroundColor = nil
+            tabBarApp.shadowColor = Theme.separator
+            tabBar.standardAppearance = tabBarApp
+            if #available(iOS 15.0, *) {
+                tabBar.scrollEdgeAppearance = tabBarApp
+            }
+        }
         for vc in viewControllers ?? [] {
             if let nav = vc as? UINavigationController {
                 nav.navigationBar.barStyle = Theme.isLight ? .default : .black
@@ -42,7 +54,13 @@ final class MainTabBarController: UITabBarController {
     }
 
     private func setupTabs() {
-        let iconSize: CGFloat = 27
+        // Keep 27pt PNG icons on iOS 12 (matches Apple Music iOS 12), and standard 20pt SF Symbols on iOS 13+
+        let iconSize: CGFloat
+        if #available(iOS 13.0, *) {
+            iconSize = 20
+        } else {
+            iconSize = 27
+        }
         let home = UINavigationController(rootViewController: HomeViewController())
         home.tabBarItem = UITabBarItem(
             title: L10n.t("Home", "Inicio"),

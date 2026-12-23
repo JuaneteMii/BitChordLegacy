@@ -50,7 +50,7 @@ enum Theme {
         let tabAppearance = UITabBar.appearance()
         tabAppearance.barStyle = light ? .default : .black
         tabAppearance.isTranslucent = true
-        tabAppearance.barTintColor = light ? UIColor(white: 0.98, alpha: 0.96) : UIColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 0.95)
+        tabAppearance.barTintColor = nil
         tabAppearance.tintColor = accent
         tabAppearance.unselectedItemTintColor = textSecondary
 
@@ -65,8 +65,9 @@ enum Theme {
             navAppearance.scrollEdgeAppearance = navBarApp
 
             let tabBarApp = UITabBarAppearance()
-            tabBarApp.configureWithOpaqueBackground()
-            tabBarApp.backgroundColor = light ? UIColor(white: 0.98, alpha: 0.96) : UIColor(red: 0.06, green: 0.06, blue: 0.08, alpha: 0.96)
+            tabBarApp.configureWithDefaultBackground()
+            tabBarApp.backgroundEffect = UIBlurEffect(style: light ? .systemChromeMaterialLight : .systemChromeMaterialDark)
+            tabBarApp.backgroundColor = nil
             tabBarApp.shadowColor = separator
             tabAppearance.standardAppearance = tabBarApp
             if #available(iOS 15.0, *) {
