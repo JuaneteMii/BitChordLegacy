@@ -22,6 +22,8 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     private var lyricsScrollResyncTimer: Timer?
     private var overlayBottomToSliderConstraint: NSLayoutConstraint?
     private var overlayBottomToSafeConstraint: NSLayoutConstraint?
+    private var lyricsTopToCompactHeaderConstraint: NSLayoutConstraint?
+    private var lyricsTopToQueueHeaderConstraint: NSLayoutConstraint?
     private let lyricsView = FluidAppleLyricsView()
     private let lyricsContainerView = UIView()
     private let lyricsBottomTapZone = UIView()
@@ -562,6 +564,12 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             self.overlayBottomToSliderConstraint = toSlider
             self.overlayBottomToSafeConstraint = toSafe
 
+            let topToQueue = lyricsContainerView.topAnchor.constraint(equalTo: queueHeaderBar.bottomAnchor, constant: 8)
+            let topToCompact = lyricsContainerView.topAnchor.constraint(equalTo: compactHeader.bottomAnchor, constant: 2)
+            topToCompact.isActive = false
+            self.lyricsTopToQueueHeaderConstraint = topToQueue
+            self.lyricsTopToCompactHeaderConstraint = topToCompact
+
             NSLayoutConstraint.activate([
                 leftGuide.topAnchor.constraint(equalTo: grabberPill.bottomAnchor, constant: 24),
                 leftGuide.bottomAnchor.constraint(equalTo: safe.bottomAnchor, constant: -24),
@@ -636,6 +644,12 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             self.overlayBottomToSliderConstraint = toSlider
             self.overlayBottomToSafeConstraint = toSafe
 
+            let topToQueue = lyricsContainerView.topAnchor.constraint(equalTo: queueHeaderBar.bottomAnchor, constant: 8)
+            let topToCompact = lyricsContainerView.topAnchor.constraint(equalTo: compactHeader.bottomAnchor, constant: 2)
+            topToCompact.isActive = false
+            self.lyricsTopToQueueHeaderConstraint = topToQueue
+            self.lyricsTopToCompactHeaderConstraint = topToCompact
+
             NSLayoutConstraint.activate([
                 compactHeader.topAnchor.constraint(equalTo: grabberPill.bottomAnchor, constant: 12),
                 compactHeader.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 24),
@@ -695,7 +709,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 shufflePill.widthAnchor.constraint(equalToConstant: 42),
                 shufflePill.heightAnchor.constraint(equalToConstant: 32),
 
-                lyricsContainerView.topAnchor.constraint(equalTo: queueHeaderBar.bottomAnchor, constant: 8),
+                topToQueue,
                 lyricsContainerView.leadingAnchor.constraint(equalTo: safe.leadingAnchor, constant: 16),
                 lyricsContainerView.trailingAnchor.constraint(equalTo: safe.trailingAnchor, constant: -16),
                 toSlider,
@@ -1007,6 +1021,9 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
 
         let showingOverlay = (mode != .artwork)
         let showQueueHeader = (mode == .queue)
+
+        lyricsTopToCompactHeaderConstraint?.isActive = (mode == .lyrics)
+        lyricsTopToQueueHeaderConstraint?.isActive = (mode != .lyrics)
 
         if mode != .lyrics {
             setLyricsControlsHidden(false, animated: true)

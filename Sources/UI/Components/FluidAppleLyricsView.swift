@@ -17,6 +17,9 @@ final class FluidAppleLyricsView: UIView, UIScrollViewDelegate {
     private var activeIndex: Int = -1
     private var isUserScrolling = false
     private var resyncTimer: Timer?
+    private var sweepDisplayLink: CADisplayLink?
+    private var lastSyncedPlaybackTime: TimeInterval = 0
+    private var lastSyncedWallTime: CFTimeInterval = 0
     private let isPad = UIDevice.current.userInterfaceIdiom == .pad
 
     override init(frame: CGRect) {
@@ -43,7 +46,7 @@ final class FluidAppleLyricsView: UIView, UIScrollViewDelegate {
             scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
 
-            stackView.topAnchor.constraint(equalTo: scrollView.topAnchor, constant: 44),
+            stackView.topAnchor.constraint(equalTo: scrollView.topAnchor, constant: 18),
             stackView.bottomAnchor.constraint(equalTo: scrollView.bottomAnchor, constant: -320),
             stackView.leadingAnchor.constraint(equalTo: scrollView.leadingAnchor, constant: 10),
             stackView.trailingAnchor.constraint(equalTo: scrollView.trailingAnchor, constant: -10),
@@ -56,7 +59,7 @@ final class FluidAppleLyricsView: UIView, UIScrollViewDelegate {
             UIColor.black.cgColor,
             UIColor.clear.cgColor
         ]
-        edgeMask.locations = [0.0, 0.07, 0.78, 1.0]
+        edgeMask.locations = [0.0, 0.11, 0.80, 1.0]
         layer.mask = edgeMask
     }
 
@@ -64,6 +67,60 @@ final class FluidAppleLyricsView: UIView, UIScrollViewDelegate {
 
     deinit {
         resyncTimer?.invalidate()
+        stopSweepDisplayLink()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil {
+            stopSweepDisplayLink()
+        } else {
+            startSweepDisplayLinkIfNeeded()
+        }
+    }
+
+    private func startSweepDisplayLinkIfNeeded() {
+        guard sweepDisplayLink == nil, window != nil else { return }
+        let link = CADisplayLink(target: self, selector: #selector(handleSweepTick))
+        link.preferredFramesPerSecond = 30
+        link.add(to: .main, forMode: .common)
+        sweepDisplayLink = link
+    }
+
+    private func stopSweepDisplayLink() {
+        sweepDisplayLink?.invalidate()
+        sweepDisplayLink = nil
+    }
+
+    @objc private func handleSweepTick() {
+        guard !isHidden,
+              isSynced,
+              LibraryStore.shared.wordByWordLyricsEnabled,
+              !LibraryStore.shared.reduceAnimations,
+              activeIndex >= 0,
+              activeIndex < lines.count,
+              activeIndex < lineViews.count,
+              let lineStart = lines[activeIndex].time else { return }
+
+        let pm = AudioPlayerManager.shared
+        let nowWall = CACurrentMediaTime()
+        let interpolatedTime: TimeInterval
+        if pm.isPlaying && lastSyncedWallTime > 0 {
+            interpolatedTime = lastSyncedPlaybackTime + min(0.5, nowWall - lastSyncedWallTime)
+        } else {
+            interpolatedTime = lastSyncedPlaybackTime
+        }
+
+        let lineEnd: TimeInterval
+        if activeIndex + 1 < lines.count, let nextT = lines[activeIndex + 1].time, nextT > lineStart + 0.3 {
+            lineEnd = min(nextT, lineStart + 8.0)
+        } else {
+            lineEnd = lineStart + 4.0
+        }
+
+        let duration = max(0.45, (lineEnd - lineStart) * 0.90)
+        let progress = CGFloat(max(0.0, min(1.0, (interpolatedTime - lineStart) / duration)))
+        lineViews[activeIndex].applySweepProgress(progress)
     }
 
     override func layoutSubviews() {
@@ -105,10 +162,12 @@ final class FluidAppleLyricsView: UIView, UIScrollViewDelegate {
     }
 
     func updatePlaybackTime(_ currentTime: TimeInterval) {
+        lastSyncedPlaybackTime = currentTime
+        lastSyncedWallTime = CACurrentMediaTime()
         guard isSynced, !lines.isEmpty else { return }
         var newIdx = -1
         for (i, line) in lines.enumerated() {
-            if let t = line.time, t <= currentTime + 0.30 {
+            if let t = line.time, t <= currentTime + 0.20 {
                 newIdx = i
             } else {
                 break
@@ -117,6 +176,7 @@ final class FluidAppleLyricsView: UIView, UIScrollViewDelegate {
         if newIdx != activeIndex {
             setActiveIndex(newIdx, animated: true)
         }
+        startSweepDisplayLinkIfNeeded()
     }
 
     func setActiveIndex(_ newIndex: Int, animated: Bool) {
@@ -303,9 +363,10 @@ private final class FluidLyricLineView: UIView {
             scale = 0.97
             needsBlurImage = false
         case .past(let blur):
+            // Already-sung lines stay bright white & bold like Apple Music / BitChord, just softly blurred
             scale = 0.96
             needsBlurImage = blur
-            visualAlpha = 0.42
+            visualAlpha = 0.80
         case .upcoming(let distance, let blur):
             needsBlurImage = blur
             if distance == 1 {
@@ -325,6 +386,15 @@ private final class FluidLyricLineView: UIView {
 
         if needsBlurImage && !didRenderBlur && label.bounds.width > 40 && label.bounds.height > 10 {
             renderBlurredSnapshot()
+        }
+
+        // Reset attributed sweep when leaving active state or when word-by-word sweep is disabled
+        if case .active = state {
+            if !LibraryStore.shared.wordByWordLyricsEnabled || LibraryStore.shared.reduceAnimations {
+                clearSweepHighlight()
+            }
+        } else {
+            clearSweepHighlight()
         }
 
         let showBlurNow = needsBlurImage && (blurredImageView.image != nil)
@@ -351,6 +421,57 @@ private final class FluidLyricLineView: UIView {
         } else {
             applyBlock()
         }
+    }
+
+    private var lastSweepStep: Int = -1
+
+    /// Smooth character-by-character left-to-right karaoke sweep (works across single & multi-line lyrics on iOS 12+).
+    func applySweepProgress(_ progress: CGFloat) {
+        guard let text = label.text, !text.isEmpty else { return }
+        let nsText = text as NSString
+        let total = nsText.length
+        guard total > 0 else { return }
+
+        let headPos = progress * CGFloat(total + 4)
+        let quant = Int(headPos * 3.0)
+        if quant == lastSweepStep { return }
+        lastSweepStep = quant
+
+        let attr = NSMutableAttributedString(
+            string: text,
+            attributes: [
+                .font: label.font ?? UIFont.systemFont(ofSize: 29, weight: .bold),
+                .foregroundColor: UIColor(white: 1.0, alpha: 0.38)
+            ]
+        )
+
+        let fullEnd = max(0, min(total, Int(floor(headPos)) - 3))
+        if fullEnd > 0 {
+            attr.addAttribute(.foregroundColor, value: UIColor.white, range: NSRange(location: 0, length: fullEnd))
+        }
+
+        // Soft 4-character feathered transition edge so letters light up smoothly from left to right
+        let featherStart = fullEnd
+        let featherEnd = min(total, Int(ceil(headPos)) + 1)
+        if featherEnd > featherStart {
+            for i in featherStart..<featherEnd {
+                let dist = CGFloat(i) - (headPos - 3.0)
+                let t = max(0.0, min(1.0, 1.0 - dist / 4.0))
+                let alpha = 0.38 + (0.62 * t)
+                attr.addAttribute(.foregroundColor, value: UIColor(white: 1.0, alpha: alpha), range: NSRange(location: i, length: 1))
+            }
+        }
+
+        label.attributedText = attr
+    }
+
+    private func clearSweepHighlight() {
+        guard lastSweepStep != -1 else { return }
+        lastSweepStep = -1
+        let raw = label.text
+        label.attributedText = nil
+        label.text = raw
+        label.textColor = .white
     }
 
     private func renderBlurredSnapshot() {

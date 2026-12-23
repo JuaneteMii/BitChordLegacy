@@ -87,7 +87,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case 1: return 4
         case 2: return AudioQualityPreference.allCases.count
         case 3: return 1 + LibraryStore.shared.externalSources.count + 1
-        case 4: return AppAppearanceMode.allCases.count + 6
+        case 4: return AppAppearanceMode.allCases.count + 7
         case 5: return 3
         case 6: return AppLanguage.allCases.count
         case 7: return 1
@@ -259,6 +259,11 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 toggle.isOn = LibraryStore.shared.dimInactiveLyrics
                 toggle.addTarget(self, action: #selector(handleToggleDimLyrics(_:)), for: .valueChanged)
             case 4:
+                cell.textLabel?.text = L10n.t("Word-by-Word Lyrics Sweep", "Letras sincronizadas letra por letra")
+                cell.detailTextLabel?.text = L10n.t("Smooth left-to-right karaoke highlight on active line", "Ilumina suavemente de izquierda a derecha al cantar")
+                toggle.isOn = LibraryStore.shared.wordByWordLyricsEnabled
+                toggle.addTarget(self, action: #selector(handleToggleWordByWord(_:)), for: .valueChanged)
+            case 5:
                 cell.textLabel?.text = L10n.t("Reduce Animations", "Reducir animaciones")
                 cell.detailTextLabel?.text = L10n.t("Static backdrop in player for older devices", "Detiene las animaciones del fondo del reproductor")
                 toggle.isOn = LibraryStore.shared.reduceAnimations
@@ -321,7 +326,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         cell.detailTextLabel?.textColor = Theme.textSecondary
         if indexPath.row == 0 {
             cell.textLabel?.text = "BitChord Legacy"
-            cell.detailTextLabel?.text = "v2.5.2 (iOS 12+)"
+            cell.detailTextLabel?.text = "v2.5.3 (iOS 12+)"
         } else {
             cell.textLabel?.text = L10n.t("System Version", "Versión del sistema")
             cell.detailTextLabel?.text = "iOS \(UIDevice.current.systemVersion)"
@@ -431,6 +436,10 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 
     @objc private func handleToggleDimLyrics(_ sender: UISwitch) {
         LibraryStore.shared.dimInactiveLyrics = sender.isOn
+    }
+
+    @objc private func handleToggleWordByWord(_ sender: UISwitch) {
+        LibraryStore.shared.wordByWordLyricsEnabled = sender.isOn
     }
 
     @objc private func handleToggleReduceAnimations(_ sender: UISwitch) {
