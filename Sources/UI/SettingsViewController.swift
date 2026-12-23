@@ -239,7 +239,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 cell.backgroundColor = Theme.surface
                 cell.textLabel?.text = L10n.t("App Icon", "Icono de la app")
                 cell.textLabel?.textColor = Theme.textPrimary
-                let isClassicLight = UIApplication.shared.alternateIconName == "ClassicLight"
+                let isClassicLight = AppIconPickerViewController.currentIconName == "ClassicLight"
                 cell.detailTextLabel?.text = isClassicLight
                     ? L10n.t("Classic Light", "Claro clásico")
                     : L10n.t("BitChord Red", "BitChord Rojo")
@@ -344,7 +344,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         cell.detailTextLabel?.textColor = Theme.textSecondary
         if indexPath.row == 0 {
             cell.textLabel?.text = "BitChord Legacy"
-            cell.detailTextLabel?.text = "v2.6.2 (iOS 12+)"
+            cell.detailTextLabel?.text = "v2.6.3 (iOS 12+)"
         } else {
             cell.textLabel?.text = L10n.t("System Version", "Versión del sistema")
             cell.detailTextLabel?.text = "iOS \(UIDevice.current.systemVersion)"
@@ -621,6 +621,15 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
 }
 
 final class AppIconPickerViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+    private static let savedIconKey = "bitchord.selectedAlternateIconName"
+
+    static var currentIconName: String? {
+        if let saved = UserDefaults.standard.string(forKey: savedIconKey) {
+            return saved.isEmpty ? nil : saved
+        }
+        return UIApplication.shared.alternateIconName
+    }
+
     private struct IconOption {
         let iconName: String?
         let previewAsset: String
@@ -721,7 +730,7 @@ final class AppIconPickerViewController: UIViewController, UITableViewDataSource
             textStack.centerYAnchor.constraint(equalTo: cell.contentView.centerYAnchor)
         ])
 
-        let currentName = UIApplication.shared.alternateIconName
+        let currentName = Self.currentIconName
         cell.accessoryType = (currentName == option.iconName) ? .checkmark : .none
         return cell
     }
@@ -739,8 +748,9 @@ final class AppIconPickerViewController: UIViewController, UITableViewDataSource
             present(alert, animated: true)
             return
         }
-        guard UIApplication.shared.alternateIconName != option.iconName else { return }
 
+        // Always invoke setAlternateIconName without short-circuiting on UIApplication.shared.alternateIconName,
+        // because on iOS 12 / TrollStore / AppSync alternateIconName can report nil even when an alternate icon is active.
         UIApplication.shared.setAlternateIconName(option.iconName) { [weak self] error in
             DispatchQueue.main.async {
                 if let error = error {
@@ -751,6 +761,8 @@ final class AppIconPickerViewController: UIViewController, UITableViewDataSource
                     )
                     alert.addAction(UIAlertAction(title: "OK", style: .default))
                     self?.present(alert, animated: true)
+                } else {
+                    UserDefaults.standard.set(option.iconName ?? "", forKey: Self.savedIconKey)
                 }
                 self?.tableView.reloadData()
             }
