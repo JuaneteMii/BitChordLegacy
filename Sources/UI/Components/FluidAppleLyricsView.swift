@@ -238,15 +238,13 @@ private final class FluidLyricLineView: UIView {
 
         label.translatesAutoresizingMaskIntoConstraints = false
         label.text = text
-        label.font = UIFont.systemFont(ofSize: isPad ? 34 : 30, weight: .heavy)
+        label.font = UIFont.systemFont(ofSize: isPad ? 33 : 29, weight: .bold)
         label.textColor = .white
         label.numberOfLines = 0
         label.textAlignment = .left
-        label.layer.shadowColor = UIColor.white.cgColor
-        label.layer.shadowOffset = .zero
 
         blurredImageView.translatesAutoresizingMaskIntoConstraints = false
-        blurredImageView.contentMode = .center
+        blurredImageView.contentMode = .scaleToFill
         blurredImageView.alpha = 0
         blurredImageView.isUserInteractionEnabled = false
 
@@ -259,10 +257,10 @@ private final class FluidLyricLineView: UIView {
             label.leadingAnchor.constraint(equalTo: leadingAnchor),
             label.trailingAnchor.constraint(equalTo: trailingAnchor),
 
-            blurredImageView.centerXAnchor.constraint(equalTo: label.centerXAnchor),
-            blurredImageView.centerYAnchor.constraint(equalTo: label.centerYAnchor),
-            blurredImageView.widthAnchor.constraint(equalTo: label.widthAnchor, constant: 24),
-            blurredImageView.heightAnchor.constraint(equalTo: label.heightAnchor, constant: 24)
+            blurredImageView.topAnchor.constraint(equalTo: label.topAnchor, constant: -10),
+            blurredImageView.bottomAnchor.constraint(equalTo: label.bottomAnchor, constant: 10),
+            blurredImageView.leadingAnchor.constraint(equalTo: label.leadingAnchor, constant: -10),
+            blurredImageView.trailingAnchor.constraint(equalTo: label.trailingAnchor, constant: 10)
         ])
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap))
@@ -283,74 +281,69 @@ private final class FluidLyricLineView: UIView {
         }
     }
 
+    private var targetVisualAlpha: CGFloat = 1.0
+    private var wantsBlur: Bool = false
+
     func applyStyle(state: LineState, animated: Bool) {
-        let labelAlpha: CGFloat
-        let blurAlpha: CGFloat
+        let visualAlpha: CGFloat
         let scale: CGFloat
-        let glowOpacity: Float
         let needsBlurImage: Bool
 
         switch state {
         case .active:
-            labelAlpha = 1.0
-            blurAlpha = 0.0
+            visualAlpha = 1.0
             scale = 1.0
-            glowOpacity = 0.45
             needsBlurImage = false
         case .plain:
-            labelAlpha = 0.92
-            blurAlpha = 0.0
+            visualAlpha = 0.92
             scale = 0.98
-            glowOpacity = 0.0
             needsBlurImage = false
         case .browsing:
-            labelAlpha = 0.86
-            blurAlpha = 0.0
-            scale = 0.96
-            glowOpacity = 0.0
+            visualAlpha = 0.86
+            scale = 0.97
             needsBlurImage = false
         case .past(let blur):
-            scale = 0.94
-            glowOpacity = 0.0
+            scale = 0.96
             needsBlurImage = blur
-            labelAlpha = blur ? 0.08 : 0.26
-            blurAlpha = blur ? 0.28 : 0.0
+            visualAlpha = 0.42
         case .upcoming(let distance, let blur):
-            glowOpacity = 0.0
             needsBlurImage = blur
             if distance == 1 {
-                scale = 0.95
-                labelAlpha = blur ? 0.16 : 0.44
-                blurAlpha = blur ? 0.46 : 0.0
+                scale = 0.96
+                visualAlpha = 0.54
             } else if distance == 2 {
-                scale = 0.93
-                labelAlpha = blur ? 0.06 : 0.30
-                blurAlpha = blur ? 0.34 : 0.0
+                scale = 0.95
+                visualAlpha = 0.40
             } else {
-                scale = 0.91
-                labelAlpha = blur ? 0.02 : 0.20
-                blurAlpha = blur ? 0.22 : 0.0
+                scale = 0.94
+                visualAlpha = 0.26
             }
         }
+
+        targetVisualAlpha = visualAlpha
+        wantsBlur = needsBlurImage
 
         if needsBlurImage && !didRenderBlur && label.bounds.width > 40 && label.bounds.height > 10 {
             renderBlurredSnapshot()
         }
 
+        let showBlurNow = needsBlurImage && (blurredImageView.image != nil)
+        // Left-aligned scaling so the active line and inactive lines share the EXACT same left margin
+        let dx = -bounds.width * (1.0 - scale) * 0.5
+        let targetTransform = CGAffineTransform(translationX: dx, y: 0).scaledBy(x: scale, y: scale)
+
         let applyBlock = {
-            self.label.alpha = (needsBlurImage && self.blurredImageView.image != nil) ? labelAlpha : max(labelAlpha, blurAlpha)
-            self.blurredImageView.alpha = (needsBlurImage && self.blurredImageView.image != nil) ? blurAlpha : 0.0
-            let t = CGAffineTransform(scaleX: scale, y: scale)
-            self.transform = t
-            self.label.layer.shadowRadius = glowOpacity > 0 ? 8 : 0
-            self.label.layer.shadowOpacity = glowOpacity
+            // Never show BOTH label and blurredImageView simultaneously (eliminates double/ghost text)
+            self.label.alpha = showBlurNow ? 0.0 : visualAlpha
+            self.blurredImageView.alpha = showBlurNow ? visualAlpha : 0.0
+            self.transform = targetTransform
         }
 
         if animated {
             UIView.animate(
-                withDuration: 0.44,
+                withDuration: 0.42,
                 delay: 0,
-                usingSpringWithDamping: 0.86,
+                usingSpringWithDamping: 0.88,
                 initialSpringVelocity: 0.15,
                 options: [.allowUserInteraction, .beginFromCurrentState],
                 animations: applyBlock
@@ -362,39 +355,35 @@ private final class FluidLyricLineView: UIView {
 
     private func renderBlurredSnapshot() {
         didRenderBlur = true
-        let text = label.text ?? ""
-        let font = label.font ?? UIFont.systemFont(ofSize: 30, weight: .heavy)
         let size = label.bounds.size
         guard size.width > 20, size.height > 10 else { return }
 
-        let pad: CGFloat = 12
+        // Render the exact UILabel layout (identical line-wrapping, zero ghost mismatch!)
+        let pad: CGFloat = 10
         let canvasSize = CGSize(width: size.width + pad * 2, height: size.height + pad * 2)
+        let savedAlpha = label.alpha
+        label.alpha = 1.0
         let renderer = UIGraphicsImageRenderer(size: canvasSize)
-        let rawImg = renderer.image { _ in
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.alignment = .left
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: font,
-                .foregroundColor: UIColor.white,
-                .paragraphStyle: paragraph
-            ]
-            (text as NSString).draw(in: CGRect(x: pad, y: pad, width: size.width, height: size.height), withAttributes: attrs)
+        let rawImg = renderer.image { ctx in
+            ctx.cgContext.translateBy(x: pad, y: pad)
+            label.layer.render(in: ctx.cgContext)
         }
+        label.alpha = savedAlpha
 
         FluidLyricLineView.blurQueue.async { [weak self] in
             guard let ciInput = CIImage(image: rawImg),
                   let filter = CIFilter(name: "CIGaussianBlur") else { return }
             filter.setValue(ciInput, forKey: kCIInputImageKey)
-            filter.setValue(4.2, forKey: kCIInputRadiusKey)
+            filter.setValue(2.0, forKey: kCIInputRadiusKey)
             guard let output = filter.outputImage,
                   let cgImg = FluidLyricLineView.ciContext.createCGImage(output, from: ciInput.extent) else { return }
             let blurred = UIImage(cgImage: cgImg, scale: rawImg.scale, orientation: .up)
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 self.blurredImageView.image = blurred
-                if self.blurredImageView.alpha == 0 && self.label.alpha < 0.5 {
-                    self.blurredImageView.alpha = self.label.alpha
-                    self.label.alpha = 0.08
+                if self.wantsBlur {
+                    self.blurredImageView.alpha = self.targetVisualAlpha
+                    self.label.alpha = 0.0
                 }
             }
         }
