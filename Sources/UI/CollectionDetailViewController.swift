@@ -33,6 +33,14 @@ final class CollectionDetailViewController: UIViewController, UITableViewDataSou
 
         setupUI()
         if let col = collection {
+            if AuthStore.shared.isSignedIn {
+                navigationItem.rightBarButtonItem = UIBarButtonItem(
+                    title: L10n.t("+ Add", "+ Añadir"),
+                    style: .plain,
+                    target: self,
+                    action: #selector(handleSaveToYouTubeLibrary)
+                )
+            }
             loadRemoteCollection(col)
         } else {
             headerTitleLabel.text = localPlaylistTitle
@@ -182,6 +190,15 @@ final class CollectionDetailViewController: UIViewController, UITableViewDataSou
             }
             self.tracks = fetchedTracks
             self.tableView.reloadData()
+        }
+    }
+
+    @objc private func handleSaveToYouTubeLibrary() {
+        guard let col = collection else { return }
+        navigationItem.rightBarButtonItem?.isEnabled = false
+        InnerTubeClient.shared.setCollectionSaved(playlistId: col.id, saved: true) { [weak self] ok in
+            self?.navigationItem.rightBarButtonItem?.title = ok ? "✓" : L10n.t("+ Add", "+ Añadir")
+            self?.navigationItem.rightBarButtonItem?.isEnabled = !ok
         }
     }
 

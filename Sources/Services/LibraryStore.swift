@@ -207,12 +207,18 @@ final class LibraryStore {
     }
 
     func toggleFavorite(_ track: Track) {
+        let nowLiked: Bool
         if let idx = favorites.firstIndex(where: { $0.id == track.id }) {
             favorites.remove(at: idx)
+            nowLiked = false
         } else {
             favorites.insert(track, at: 0)
+            nowLiked = true
         }
         save()
+        if track.source == .youtubeMusic && AuthStore.shared.isSignedIn {
+            InnerTubeClient.shared.setTrackLiked(videoId: track.id, liked: nowLiked)
+        }
     }
 
     // MARK: - Recently Played

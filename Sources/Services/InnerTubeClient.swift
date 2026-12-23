@@ -281,6 +281,43 @@ final class InnerTubeClient {
         }
     }
 
+    /// Syncs liking / adding a song to the user's YouTube Music Library (exact port of BitChord's `like/like`).
+    func setTrackLiked(videoId: String, liked: Bool, completion: ((Bool) -> Void)? = nil) {
+        guard AuthStore.shared.isSignedIn else {
+            DispatchQueue.main.async { completion?(false) }
+            return
+        }
+        let endpoint = liked ? "like/like" : "like/removelike"
+        let urlString = "\(musicBaseURL)/\(endpoint)?prettyPrint=false"
+        let body: [String: Any] = [
+            "context": webRemixContext(anonymous: false),
+            "target": ["videoId": videoId]
+        ]
+        postJSON(urlString: urlString, body: body, headers: webRemixHeaders(anonymous: false)) { json, _ in
+            let ok = (json != nil && json?["error"] == nil)
+            DispatchQueue.main.async { completion?(ok) }
+        }
+    }
+
+    /// Saves or removes an album/playlist in the user's YouTube Music Library (`like/like` on playlistId).
+    func setCollectionSaved(playlistId: String, saved: Bool, completion: ((Bool) -> Void)? = nil) {
+        guard AuthStore.shared.isSignedIn else {
+            DispatchQueue.main.async { completion?(false) }
+            return
+        }
+        let cleanId = playlistId.hasPrefix("VL") ? String(playlistId.dropFirst(2)) : playlistId
+        let endpoint = saved ? "like/like" : "like/removelike"
+        let urlString = "\(musicBaseURL)/\(endpoint)?prettyPrint=false"
+        let body: [String: Any] = [
+            "context": webRemixContext(anonymous: false),
+            "target": ["playlistId": cleanId]
+        ]
+        postJSON(urlString: urlString, body: body, headers: webRemixHeaders(anonymous: false)) { json, _ in
+            let ok = (json != nil && json?["error"] == nil)
+            DispatchQueue.main.async { completion?(ok) }
+        }
+    }
+
     func fetchAccountPlaylists(completion: @escaping ([MusicCollection]) -> Void) {
         guard AuthStore.shared.isSignedIn else {
             DispatchQueue.main.async { completion([]) }

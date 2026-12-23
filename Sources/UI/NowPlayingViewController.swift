@@ -436,14 +436,22 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         routePicker.translatesAutoresizingMaskIntoConstraints = false
         routePicker.tintColor = UIColor(white: 1.0, alpha: 0.72)
         routePicker.activeTintColor = Theme.accent
-        routePicker.transform = CGAffineTransform(scaleX: 1.24, y: 1.24)
+        if #available(iOS 13.0, *) {
+            routePicker.transform = CGAffineTransform(scaleX: 1.24, y: 1.24)
+        }
         self.routePickerRef = routePicker
         routePickerContainer.addSubview(routePicker)
+        let routeSize: CGFloat
+        if #available(iOS 13.0, *) {
+            routeSize = 36
+        } else {
+            routeSize = 28
+        }
         NSLayoutConstraint.activate([
             routePicker.centerXAnchor.constraint(equalTo: routePickerContainer.centerXAnchor),
             routePicker.centerYAnchor.constraint(equalTo: routePickerContainer.centerYAnchor),
-            routePicker.widthAnchor.constraint(equalToConstant: 36),
-            routePicker.heightAnchor.constraint(equalToConstant: 36)
+            routePicker.widthAnchor.constraint(equalToConstant: routeSize),
+            routePicker.heightAnchor.constraint(equalToConstant: routeSize)
         ])
 
         queueToggleButton.translatesAutoresizingMaskIntoConstraints = false

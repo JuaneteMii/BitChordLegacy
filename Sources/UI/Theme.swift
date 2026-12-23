@@ -106,7 +106,7 @@ enum IconFactory {
             switch name {
             case .home: symbolName = "house.fill"
             case .search: symbolName = "magnifyingglass"
-            case .library: symbolName = "music.note.list"
+            case .library: symbolName = "music.note.square.stack.fill"
             case .settings: symbolName = "gear"
             case .play: symbolName = "play.fill"
             case .pause: symbolName = "pause.fill"
