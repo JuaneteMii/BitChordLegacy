@@ -131,8 +131,13 @@ final class MiniPlayerBar: UIView {
 
     @objc private func applyTheme() {
         let light = Theme.isLight
-        backgroundColor = light ? UIColor(white: 0.97, alpha: 0.96) : UIColor(red: 0.08, green: 0.08, blue: 0.10, alpha: 0.96)
-        blurView.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+        // Clear background so the frosted-glass UIVisualEffectView blur shines through cleanly (Apple Music style)
+        backgroundColor = .clear
+        if #available(iOS 13.0, *) {
+            blurView.effect = UIBlurEffect(style: light ? .systemChromeMaterialLight : .systemChromeMaterialDark)
+        } else {
+            blurView.effect = UIBlurEffect(style: light ? .extraLight : .dark)
+        }
         topDivider.backgroundColor = light ? UIColor(white: 0.0, alpha: 0.12) : UIColor(white: 1.0, alpha: 0.12)
         titleLabel.textColor = Theme.textPrimary
         artistLabel.textColor = Theme.textSecondary

@@ -19,15 +19,15 @@ final class MainTabBarController: UITabBarController {
 
     @objc private func applyTheme() {
         view.backgroundColor = Theme.background
+        let solidTabBg: UIColor = Theme.isLight ? .white : UIColor(red: 0.07, green: 0.07, blue: 0.08, alpha: 1.0)
         tabBar.barStyle = Theme.isLight ? .default : .black
-        tabBar.isTranslucent = true
-        tabBar.barTintColor = nil
+        tabBar.isTranslucent = false
+        tabBar.barTintColor = solidTabBg
         tabBar.unselectedItemTintColor = Theme.textSecondary
         if #available(iOS 13.0, *) {
             let tabBarApp = UITabBarAppearance()
-            tabBarApp.configureWithDefaultBackground()
-            tabBarApp.backgroundEffect = UIBlurEffect(style: Theme.isLight ? .systemChromeMaterialLight : .systemChromeMaterialDark)
-            tabBarApp.backgroundColor = nil
+            tabBarApp.configureWithOpaqueBackground()
+            tabBarApp.backgroundColor = solidTabBg
             tabBarApp.shadowColor = Theme.separator
             tabBar.standardAppearance = tabBarApp
             if #available(iOS 15.0, *) {
@@ -46,11 +46,12 @@ final class MainTabBarController: UITabBarController {
     }
 
     @objc private func updateTabTitles() {
-        guard let vcs = viewControllers, vcs.count == 4 else { return }
-        vcs[0].tabBarItem.title = L10n.t("Home", "Inicio")
-        vcs[1].tabBarItem.title = L10n.t("Search", "Buscar")
-        vcs[2].tabBarItem.title = L10n.t("Library", "Biblioteca")
-        vcs[3].tabBarItem.title = L10n.t("Settings", "Ajustes")
+        guard let vcs = viewControllers, vcs.count == 5 else { return }
+        vcs[0].tabBarItem.title = L10n.t("Library", "Biblioteca")
+        vcs[1].tabBarItem.title = L10n.t("For You", "Para ti")
+        vcs[2].tabBarItem.title = L10n.t("Explore", "Explorar")
+        vcs[3].tabBarItem.title = "BitChord"
+        vcs[4].tabBarItem.title = L10n.t("Search", "Buscar")
     }
 
     private func setupTabs() {
@@ -61,11 +62,34 @@ final class MainTabBarController: UITabBarController {
         } else {
             iconSize = 27
         }
-        let home = UINavigationController(rootViewController: HomeViewController())
-        home.tabBarItem = UITabBarItem(
-            title: L10n.t("Home", "Inicio"),
-            image: IconFactory.image(.home, size: iconSize, color: Theme.textSecondary),
-            selectedImage: IconFactory.image(.home, size: iconSize, color: Theme.accent)
+
+        // Exact Apple Music iOS 12 tab order: Library, For You (Heart), Explore (Music Note), BitChord (Profile), Search
+        let library = UINavigationController(rootViewController: LibraryViewController())
+        library.tabBarItem = UITabBarItem(
+            title: L10n.t("Library", "Biblioteca"),
+            image: IconFactory.image(.library, size: iconSize, color: Theme.textSecondary),
+            selectedImage: IconFactory.image(.library, size: iconSize, color: Theme.accent)
+        )
+
+        let forYou = UINavigationController(rootViewController: HomeViewController(isExplore: false))
+        forYou.tabBarItem = UITabBarItem(
+            title: L10n.t("For You", "Para ti"),
+            image: IconFactory.image(.heartFilled, size: iconSize, color: Theme.textSecondary),
+            selectedImage: IconFactory.image(.heartFilled, size: iconSize, color: Theme.accent)
+        )
+
+        let explore = UINavigationController(rootViewController: HomeViewController(isExplore: true))
+        explore.tabBarItem = UITabBarItem(
+            title: L10n.t("Explore", "Explorar"),
+            image: IconFactory.image(.musicNote, size: iconSize, color: Theme.textSecondary),
+            selectedImage: IconFactory.image(.musicNote, size: iconSize, color: Theme.accent)
+        )
+
+        let bitchord = UINavigationController(rootViewController: SettingsViewController())
+        bitchord.tabBarItem = UITabBarItem(
+            title: "BitChord",
+            image: IconFactory.image(.profile, size: iconSize, color: Theme.textSecondary),
+            selectedImage: IconFactory.image(.profile, size: iconSize, color: Theme.accent)
         )
 
         let search = UINavigationController(rootViewController: SearchViewController())
@@ -75,21 +99,8 @@ final class MainTabBarController: UITabBarController {
             selectedImage: IconFactory.image(.search, size: iconSize, color: Theme.accent)
         )
 
-        let library = UINavigationController(rootViewController: LibraryViewController())
-        library.tabBarItem = UITabBarItem(
-            title: L10n.t("Library", "Biblioteca"),
-            image: IconFactory.image(.library, size: iconSize, color: Theme.textSecondary),
-            selectedImage: IconFactory.image(.library, size: iconSize, color: Theme.accent)
-        )
-
-        let settings = UINavigationController(rootViewController: SettingsViewController())
-        settings.tabBarItem = UITabBarItem(
-            title: L10n.t("Settings", "Ajustes"),
-            image: IconFactory.image(.settings, size: iconSize, color: Theme.textSecondary),
-            selectedImage: IconFactory.image(.settings, size: iconSize, color: Theme.accent)
-        )
-
-        viewControllers = [home, search, library, settings]
+        viewControllers = [library, forYou, explore, bitchord, search]
+        selectedIndex = 1 // Open on "Para ti / For You" by default
     }
 
     private func setupMiniPlayer() {

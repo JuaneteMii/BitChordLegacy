@@ -5,6 +5,20 @@ extension Notification.Name {
     static let authStateDidChange = Notification.Name("BitChordLegacy.authStateDidChange")
 }
 
+struct YouTubeProfile: Codable, Equatable {
+    let id: String
+    let name: String
+    let handle: String?
+    let avatarURLString: String?
+    let pageId: String?
+    let dataSyncId: String?
+    let isBrandAccount: Bool
+
+    var avatarURL: URL? {
+        return ArtworkURLUpgrader.upgrade(avatarURLString, size: 200)
+    }
+}
+
 struct YouTubeSession: Codable, Equatable {
     var cookie: String
     var sapisid: String?
@@ -15,6 +29,7 @@ struct YouTubeSession: Codable, Equatable {
     var clientVersion: String?
     var accountName: String?
     var accountHandle: String?
+    var accountAvatarURL: String?
 }
 
 final class AuthStore {
@@ -57,6 +72,35 @@ final class AuthStore {
         }
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: .authStateDidChange, object: nil)
+        }
+    }
+
+    func switchProfile(_ profile: YouTubeProfile) {
+        guard var s = session else { return }
+        s.pageId = profile.pageId
+        s.dataSyncId = profile.dataSyncId
+        s.accountName = profile.name
+        s.accountHandle = profile.handle
+        s.accountAvatarURL = profile.avatarURLString
+        saveSession(s)
+    }
+
+    func updateActiveAvatarIfNeeded(from profiles: [YouTubeProfile]) {
+        guard var s = session, !profiles.isEmpty else { return }
+        let matched = profiles.first(where: { p in
+            if let pid = s.pageId, !pid.isEmpty, p.pageId == pid { return true }
+            if let dsid = s.dataSyncId, !dsid.isEmpty, p.dataSyncId == dsid { return true }
+            return false
+        }) ?? profiles.first
+        guard let active = matched else { return }
+        if s.accountAvatarURL != active.avatarURLString || s.accountName != active.name {
+            s.accountName = active.name
+            s.accountHandle = active.handle
+            s.accountAvatarURL = active.avatarURLString
+            session = s
+            if let data = try? JSONEncoder().encode(s) {
+                try? data.write(to: fileURL, options: .atomic)
+            }
         }
     }
 

@@ -165,12 +165,119 @@ final class InnerTubeClient {
                     return
                 }
             }
-            self.postMusicWithFallback(endpoint: "browse", bodyBuilder: { anon in
-                ["context": self.webRemixContext(anonymous: anon), "browseId": "FEmusic_explore"]
-            }) { exploreJSON, exploreErr in
-                let exploreShelves = exploreJSON.map { self.parseHomeShelves(from: $0) } ?? []
-                DispatchQueue.main.async { completion(exploreShelves, exploreErr ?? error) }
+            self.fetchExplore(completion: completion)
+        }
+    }
+
+    /// Global, unpersonalized Explore feed (explicitly anonymous, never uses account cookies).
+    func fetchExplore(completion: @escaping ([HomeShelf], Error?) -> Void) {
+        let urlString = "\(musicBaseURL)/browse?prettyPrint=false"
+        let body: [String: Any] = ["context": webRemixContext(anonymous: true), "browseId": "FEmusic_explore"]
+        postJSON(urlString: urlString, body: body, headers: webRemixHeaders(anonymous: true)) { json, error in
+            if let json = json {
+                let shelves = self.parseHomeShelves(from: json)
+                if !shelves.isEmpty {
+                    DispatchQueue.main.async { completion(shelves, nil) }
+                    return
+                }
             }
+            let homeBody: [String: Any] = ["context": self.webRemixContext(anonymous: true), "browseId": "FEmusic_home"]
+            self.postJSON(urlString: urlString, body: homeBody, headers: self.webRemixHeaders(anonymous: true)) { json2, err2 in
+                let shelves2 = json2.map { self.parseHomeShelves(from: $0) } ?? []
+                DispatchQueue.main.async { completion(shelves2, shelves2.isEmpty ? (error ?? err2) : nil) }
+            }
+        }
+    }
+
+    /// Exact port of BitChord's `Innertube.accountsList()` + `parseAccountsList()`:
+    /// Lists every YouTube identity (personal channel + all Brand Accounts) under the signed-in Google account.
+    func fetchYouTubeProfiles(completion: @escaping ([YouTubeProfile]) -> Void) {
+        guard AuthStore.shared.isSignedIn, let sess = AuthStore.shared.session else {
+            DispatchQueue.main.async { completion([]) }
+            return
+        }
+
+        let urlString = "\(mainBaseURL)/account/accounts_list?prettyPrint=false"
+        let body: [String: Any] = [
+            "context": [
+                "client": [
+                    "clientName": "WEB",
+                    "clientVersion": "2.20260708.00.00",
+                    "hl": "en",
+                    "gl": Locale.current.regionCode ?? "US"
+                ],
+                "request": ["useSsl": true]
+            ],
+            "requestType": "ACCOUNTS_LIST_REQUEST_TYPE_CHANNEL_SWITCHER",
+            "callCircumstance": "SWITCHING_USERS_FULL"
+        ]
+
+        var headers: [String: String] = [
+            "Content-Type": "application/json",
+            "User-Agent": webUserAgent,
+            "Origin": "https://www.youtube.com",
+            "X-Origin": "https://www.youtube.com",
+            "Referer": "https://www.youtube.com/",
+            "X-YouTube-Client-Name": "1",
+            "X-YouTube-Client-Version": "2.20260708.00.00",
+            "Cookie": sess.cookie
+        ]
+        if let auth = AuthStore.shared.authorizationHeader(origin: "https://www.youtube.com") {
+            headers["Authorization"] = auth
+        }
+        if let authUser = sess.authUser, !authUser.isEmpty {
+            headers["X-Goog-AuthUser"] = authUser
+        }
+
+        postJSON(urlString: urlString, body: body, headers: headers) { json, _ in
+            guard let json = json else {
+                DispatchQueue.main.async { completion([]) }
+                return
+            }
+            var items: [[String: Any]] = []
+            self.collectDictionaries(in: json, matchingKey: "accountItem", into: &items)
+            self.collectDictionaries(in: json, matchingKey: "accountItemRenderer", into: &items)
+
+            var seen = Set<String>()
+            var profiles: [YouTubeProfile] = []
+
+            for item in items {
+                guard let name = self.extractText(from: item["accountName"]), !name.isEmpty else { continue }
+                let handle = self.extractText(from: item["channelHandle"])
+                let avatar = self.extractBestThumbnail(from: item["accountPhoto"])
+
+                var pageId: String?
+                var dataSyncId: String?
+                if let ep = item["serviceEndpoint"] as? [String: Any],
+                   let sel = ep["selectActiveIdentityEndpoint"] as? [String: Any],
+                   let tokens = sel["supportedTokens"] as? [[String: Any]] {
+                    for tok in tokens {
+                        if let pidObj = tok["pageIdToken"] as? [String: Any],
+                           let pid = pidObj["pageId"] as? String, !pid.isEmpty {
+                            pageId = pid
+                        }
+                        if let dsObj = tok["datasyncIdToken"] as? [String: Any],
+                           let dsid = dsObj["datasyncIdToken"] as? String, !dsid.isEmpty {
+                            dataSyncId = AuthStore.normalizeDataSyncId(dsid)
+                        }
+                    }
+                }
+
+                let profileId = pageId ?? dataSyncId ?? name.lowercased()
+                guard seen.insert(profileId).inserted else { continue }
+                profiles.append(YouTubeProfile(
+                    id: profileId,
+                    name: name,
+                    handle: handle,
+                    avatarURLString: avatar,
+                    pageId: pageId,
+                    dataSyncId: dataSyncId,
+                    isBrandAccount: pageId != nil
+                ))
+            }
+
+            AuthStore.shared.updateActiveAvatarIfNeeded(from: profiles)
+            DispatchQueue.main.async { completion(profiles) }
         }
     }
 

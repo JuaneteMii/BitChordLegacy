@@ -49,8 +49,8 @@ enum Theme {
 
         let tabAppearance = UITabBar.appearance()
         tabAppearance.barStyle = light ? .default : .black
-        tabAppearance.isTranslucent = true
-        tabAppearance.barTintColor = nil
+        tabAppearance.isTranslucent = false
+        tabAppearance.barTintColor = light ? .white : UIColor(red: 0.07, green: 0.07, blue: 0.08, alpha: 1.0)
         tabAppearance.tintColor = accent
         tabAppearance.unselectedItemTintColor = textSecondary
 
@@ -65,9 +65,8 @@ enum Theme {
             navAppearance.scrollEdgeAppearance = navBarApp
 
             let tabBarApp = UITabBarAppearance()
-            tabBarApp.configureWithDefaultBackground()
-            tabBarApp.backgroundEffect = UIBlurEffect(style: light ? .systemChromeMaterialLight : .systemChromeMaterialDark)
-            tabBarApp.backgroundColor = nil
+            tabBarApp.configureWithOpaqueBackground()
+            tabBarApp.backgroundColor = light ? .white : UIColor(red: 0.07, green: 0.07, blue: 0.08, alpha: 1.0)
             tabBarApp.shadowColor = separator
             tabAppearance.standardAppearance = tabBarApp
             if #available(iOS 15.0, *) {
@@ -98,7 +97,7 @@ enum IconFactory {
         case play, pause, next, previous
         case shuffle, repeatMode, heart, heartFilled
         case queue, lyrics, more, download, checkmark
-        case chevronDown, chevronRight, plus, musicNote, trash, airplay
+        case chevronDown, chevronRight, plus, musicNote, trash, airplay, profile
     }
 
     static func image(_ name: Name, size: CGFloat = 22, color: UIColor = .white) -> UIImage {
@@ -128,6 +127,7 @@ enum IconFactory {
             case .musicNote: symbolName = "music.note"
             case .trash: symbolName = "trash"
             case .airplay: symbolName = "airplayaudio"
+            case .profile: symbolName = "person.crop.circle.fill"
             }
             let config = UIImage.SymbolConfiguration(pointSize: size * 0.88, weight: .semibold)
             if let sym = UIImage(systemName: symbolName, withConfiguration: config) {
@@ -161,6 +161,7 @@ enum IconFactory {
         case .musicNote: bundledName = "sf_musicNote"
         case .trash: bundledName = "sf_trash"
         case .airplay: bundledName = "sf_airplay"
+        case .profile: bundledName = "sf_profile"
         }
         if let bundled = UIImage(named: bundledName) {
             let maxDim = max(bundled.size.width, bundled.size.height)
@@ -416,6 +417,11 @@ enum IconFactory {
                 tri.addLine(to: CGPoint(x: s * 0.32, y: s * 0.82))
                 tri.close()
                 tri.fill()
+
+            case .profile:
+                UIBezierPath(ovalIn: CGRect(x: s * 0.12, y: s * 0.12, width: s * 0.76, height: s * 0.76)).stroke()
+                UIBezierPath(ovalIn: CGRect(x: s * 0.36, y: s * 0.24, width: s * 0.28, height: s * 0.28)).fill()
+                UIBezierPath(ovalIn: CGRect(x: s * 0.24, y: s * 0.56, width: s * 0.52, height: s * 0.28)).fill()
             }
         }
         return img.withRenderingMode(.alwaysTemplate)

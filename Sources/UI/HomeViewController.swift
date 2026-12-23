@@ -3,15 +3,28 @@ import UIKit
 /// BitChord / Apple Music-style Home screen with mood chips, signed-in YouTube Music shelves,
 /// horizontal square artwork carousels, and clean borderless dark sections (iOS 12+ iPhone & iPad).
 final class HomeViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+    private let isExplore: Bool
     private let tableView = UITableView(frame: .zero, style: .plain)
     private let refreshControl = UIRefreshControl()
     private let spinner = UIActivityIndicatorView(style: .whiteLarge)
     private let emptyLabel = UILabel()
+    private let profileAvatarButton = UIButton(type: .custom)
 
     private var shelves: [HomeShelf] = []
     private var moodShelves: [HomeShelf] = []
     private var accountPlaylists: [MusicCollection] = []
     private var accountHistory: [Track] = []
+    private var youtubeProfiles: [YouTubeProfile] = []
+
+    init(isExplore: Bool = false) {
+        self.isExplore = isExplore
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        self.isExplore = false
+        super.init(coder: coder)
+    }
 
     private var moods: [(en: String, es: String, query: String)] {
         return [
@@ -23,10 +36,13 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = L10n.t("Listen Now", "Para ti")
+        title = isExplore ? L10n.t("Explore", "Explorar") : L10n.t("For You", "Para ti")
         view.backgroundColor = Theme.background
         navigationController?.navigationBar.prefersLargeTitles = true
 
+        if !isExplore {
+            setupProfileAvatarButton()
+        }
         setupTable()
         NotificationCenter.default.addObserver(self, selector: #selector(reloadVisible), name: .libraryDidChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(reloadVisible), name: .playerStateDidChange, object: nil)
@@ -36,9 +52,106 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
         loadHome()
     }
 
+    private func setupProfileAvatarButton() {
+        profileAvatarButton.frame = CGRect(x: 0, y: 0, width: 34, height: 34)
+        profileAvatarButton.layer.cornerRadius = 17
+        profileAvatarButton.clipsToBounds = true
+        profileAvatarButton.imageView?.contentMode = .scaleAspectFill
+        profileAvatarButton.backgroundColor = Theme.surface
+        profileAvatarButton.tintColor = Theme.accent
+        profileAvatarButton.setImage(IconFactory.image(.profile, size: 30, color: Theme.accent), for: .normal)
+        profileAvatarButton.addTarget(self, action: #selector(handleProfileAvatarTap), for: .touchUpInside)
+
+        let container = UIView(frame: CGRect(x: 0, y: 0, width: 34, height: 34))
+        container.addSubview(profileAvatarButton)
+        navigationItem.rightBarButtonItem = UIBarButtonItem(customView: container)
+        refreshProfileAvatar()
+    }
+
+    private func refreshProfileAvatar() {
+        guard !isExplore else { return }
+        if let avatarStr = AuthStore.shared.session?.accountAvatarURL,
+           let url = ArtworkURLUpgrader.upgrade(avatarStr, size: 200) {
+            ImageLoader.shared.load(url) { [weak self] img in
+                if let img = img {
+                    self?.profileAvatarButton.setImage(img.withRenderingMode(.alwaysOriginal), for: .normal)
+                }
+            }
+        } else {
+            profileAvatarButton.setImage(IconFactory.image(.profile, size: 30, color: Theme.accent), for: .normal)
+        }
+    }
+
+    @objc private func handleProfileAvatarTap() {
+        if !AuthStore.shared.isSignedIn {
+            let loginVC = YouTubeLoginViewController()
+            let nav = UINavigationController(rootViewController: loginVC)
+            nav.modalPresentationStyle = .fullScreen
+            present(nav, animated: true)
+            return
+        }
+
+        if youtubeProfiles.isEmpty {
+            InnerTubeClient.shared.fetchYouTubeProfiles { [weak self] profiles in
+                self?.youtubeProfiles = profiles
+                self?.refreshProfileAvatar()
+                self?.presentProfileSwitcher(profiles: profiles)
+            }
+        } else {
+            presentProfileSwitcher(profiles: youtubeProfiles)
+        }
+    }
+
+    private func presentProfileSwitcher(profiles: [YouTubeProfile]) {
+        let currentName = AuthStore.shared.session?.accountName ?? "YouTube Music"
+        let sheet = UIAlertController(
+            title: L10n.t("YouTube Profile", "Perfil de YouTube"),
+            message: L10n.t("Active: \(currentName)", "Activo: \(currentName)"),
+            preferredStyle: .actionSheet
+        )
+
+        let activePageId = AuthStore.shared.session?.pageId
+        let activeSyncId = AuthStore.shared.session?.dataSyncId
+
+        for prof in profiles {
+            let isCurrent: Bool
+            if let pid = activePageId, !pid.isEmpty {
+                isCurrent = (prof.pageId == pid)
+            } else if let dsid = activeSyncId, !dsid.isEmpty {
+                isCurrent = (prof.dataSyncId == dsid)
+            } else {
+                isCurrent = !prof.isBrandAccount
+            }
+            let handleSuffix = (prof.handle?.isEmpty == false) ? " (\(prof.handle!))" : ""
+            let label = (isCurrent ? "✓ " : "") + prof.name + handleSuffix
+            sheet.addAction(UIAlertAction(title: label, style: .default) { [weak self] _ in
+                AuthStore.shared.switchProfile(prof)
+                self?.refreshProfileAvatar()
+            })
+        }
+
+        sheet.addAction(UIAlertAction(title: L10n.t("Switch Google Account...", "Cambiar cuenta de Google..."), style: .default) { [weak self] _ in
+            let loginVC = YouTubeLoginViewController()
+            let nav = UINavigationController(rootViewController: loginVC)
+            nav.modalPresentationStyle = .fullScreen
+            self?.present(nav, animated: true)
+        })
+        sheet.addAction(UIAlertAction(title: L10n.t("Sign Out", "Cerrar sesión"), style: .destructive) { _ in
+            AuthStore.shared.signOut()
+        })
+        sheet.addAction(UIAlertAction(title: L10n.t("Cancel", "Cancelar"), style: .cancel))
+
+        if let pop = sheet.popoverPresentationController {
+            pop.sourceView = profileAvatarButton
+            pop.sourceRect = profileAvatarButton.bounds
+        }
+        present(sheet, animated: true)
+    }
+
     @objc private func applyTheme() {
         view.backgroundColor = Theme.background
         tableView.backgroundColor = Theme.background
+        profileAvatarButton.backgroundColor = Theme.surface
         tableView.reloadData()
     }
 
@@ -91,7 +204,7 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
     }
 
     @objc private func handleLanguageChanged() {
-        title = L10n.t("Listen Now", "Para ti")
+        title = isExplore ? L10n.t("Explore", "Explorar") : L10n.t("For You", "Para ti")
         emptyLabel.text = L10n.t("Pull down to load recommendations or use Search.", "Desliza hacia abajo para cargar recomendaciones o usa Buscar.")
         tableView.reloadData()
     }
@@ -105,6 +218,23 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             spinner.startAnimating()
         }
 
+        if isExplore {
+            // Global unpersonalized Explore feed (no account cookies, no personal playlists/history)
+            InnerTubeClient.shared.fetchExplore { [weak self] fetched, _ in
+                guard let self = self else { return }
+                self.shelves = fetched
+                self.accountPlaylists = []
+                self.accountHistory = []
+                self.spinner.stopAnimating()
+                self.refreshControl.endRefreshing()
+                self.emptyLabel.isHidden = !self.shelves.isEmpty
+                self.tableView.reloadData()
+                self.loadMoodShelvesIfNeeded()
+            }
+            return
+        }
+
+        refreshProfileAvatar()
         let group = DispatchGroup()
 
         group.enter()
@@ -120,9 +250,14 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
                 self?.accountHistory = lib.history
                 group.leave()
             }
+            InnerTubeClient.shared.fetchYouTubeProfiles { [weak self] profiles in
+                self?.youtubeProfiles = profiles
+                self?.refreshProfileAvatar()
+            }
         } else {
             accountPlaylists = []
             accountHistory = []
+            youtubeProfiles = []
         }
 
         group.notify(queue: .main) { [weak self] in
@@ -169,6 +304,19 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
 
     private var sections: [HomeSection] {
         var list: [HomeSection] = []
+        if isExplore {
+            if let firstCols = shelves.first(where: { !$0.collections.isEmpty })?.collections, !firstCols.isEmpty {
+                list.append(.topPicksHero(Array(firstCols.prefix(10))))
+            }
+            for shelf in shelves {
+                list.append(.remoteShelf(shelf))
+            }
+            for shelf in moodShelves {
+                list.append(.remoteShelf(shelf))
+            }
+            return list
+        }
+
         let heroCandidates = !accountPlaylists.isEmpty ? accountPlaylists : (shelves.first(where: { !$0.collections.isEmpty })?.collections ?? [])
         if !heroCandidates.isEmpty {
             list.append(.topPicksHero(Array(heroCandidates.prefix(10))))
