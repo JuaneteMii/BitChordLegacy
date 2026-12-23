@@ -31,6 +31,11 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: .themeDidChange, object: nil)
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        tableView.reloadSections(IndexSet(integer: 4), with: .none)
+    }
+
     @objc private func applyTheme() {
         view.backgroundColor = Theme.background
         tableView.backgroundColor = Theme.background
@@ -87,7 +92,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         case 1: return 4
         case 2: return AudioQualityPreference.allCases.count
         case 3: return 1 + LibraryStore.shared.externalSources.count + 1
-        case 4: return AppAppearanceMode.allCases.count + 7
+        case 4: return AppAppearanceMode.allCases.count + 8
         case 5: return 3
         case 6: return AppLanguage.allCases.count
         case 7: return 1
@@ -229,6 +234,19 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 cell.accessoryType = (LibraryStore.shared.appearanceMode == mode) ? .checkmark : .none
                 return cell
             }
+            if indexPath.row == modes.count {
+                let cell = UITableViewCell(style: .value1, reuseIdentifier: "AppIconCell")
+                cell.backgroundColor = Theme.surface
+                cell.textLabel?.text = L10n.t("App Icon", "Icono de la app")
+                cell.textLabel?.textColor = Theme.textPrimary
+                let isClassicLight = UIApplication.shared.alternateIconName == "ClassicLight"
+                cell.detailTextLabel?.text = isClassicLight
+                    ? L10n.t("Classic Light", "Claro clásico")
+                    : L10n.t("BitChord Red", "BitChord Rojo")
+                cell.detailTextLabel?.textColor = Theme.textSecondary
+                cell.accessoryType = .disclosureIndicator
+                return cell
+            }
             let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "PlayerToggleCell")
             cell.backgroundColor = Theme.surface
             cell.selectionStyle = .none
@@ -237,7 +255,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             cell.detailTextLabel?.numberOfLines = 2
             let toggle = UISwitch()
             toggle.onTintColor = Theme.accent
-            switch indexPath.row - modes.count {
+            switch indexPath.row - modes.count - 1 {
             case 0:
                 cell.textLabel?.text = L10n.t("Apple Music Animated Covers", "Portadas animadas de Apple Music")
                 cell.detailTextLabel?.text = L10n.t("Play motion album artwork in Now Playing", "Reproduce el vídeo en bucle en el reproductor")
@@ -326,7 +344,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         cell.detailTextLabel?.textColor = Theme.textSecondary
         if indexPath.row == 0 {
             cell.textLabel?.text = "BitChord Legacy"
-            cell.detailTextLabel?.text = "v2.6.1 (iOS 12+)"
+            cell.detailTextLabel?.text = "v2.6.2 (iOS 12+)"
         } else {
             cell.textLabel?.text = L10n.t("System Version", "Versión del sistema")
             cell.detailTextLabel?.text = "iOS \(UIDevice.current.systemVersion)"
@@ -370,6 +388,9 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             let modes = AppAppearanceMode.allCases
             if indexPath.row < modes.count {
                 LibraryStore.shared.appearanceMode = modes[indexPath.row]
+            } else if indexPath.row == modes.count {
+                let picker = AppIconPickerViewController()
+                navigationController?.pushViewController(picker, animated: true)
             }
         } else if indexPath.section == 5 {
             if indexPath.row == 0 {
@@ -596,5 +617,143 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             }
         })
         present(alert, animated: true)
+    }
+}
+
+final class AppIconPickerViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+    private struct IconOption {
+        let iconName: String?
+        let previewAsset: String
+        let titleEN: String
+        let titleES: String
+        let subtitleEN: String
+        let subtitleES: String
+    }
+
+    private let options: [IconOption] = [
+        IconOption(
+            iconName: nil,
+            previewAsset: "IconPreviewDefault",
+            titleEN: "BitChord Red",
+            titleES: "BitChord Rojo",
+            subtitleEN: "Default red icon",
+            subtitleES: "Icono rojo predeterminado"
+        ),
+        IconOption(
+            iconName: "ClassicLight",
+            previewAsset: "IconPreviewClassicLight",
+            titleEN: "Classic Light",
+            titleES: "Claro clásico",
+            subtitleEN: "White icon with pastel gradient waves",
+            subtitleES: "Icono blanco con ondas de colores"
+        )
+    ]
+
+    private let tableView = UITableView(frame: .zero, style: .grouped)
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        navigationItem.title = L10n.t("App Icon", "Icono de la app")
+        view.backgroundColor = Theme.background
+
+        tableView.translatesAutoresizingMaskIntoConstraints = false
+        tableView.backgroundColor = Theme.background
+        tableView.separatorColor = Theme.separator
+        tableView.rowHeight = 76
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: 90, right: 0)
+
+        view.addSubview(tableView)
+        NSLayoutConstraint.activate([
+            tableView.topAnchor.constraint(equalTo: view.topAnchor),
+            tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor)
+        ])
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        return options.count
+    }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let option = options[indexPath.row]
+        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "AppIconOptionCell")
+        cell.backgroundColor = Theme.surface
+        cell.tintColor = Theme.accent
+
+        let previewView = UIImageView(image: UIImage(named: option.previewAsset))
+        previewView.translatesAutoresizingMaskIntoConstraints = false
+        previewView.contentMode = .scaleAspectFill
+        previewView.layer.cornerRadius = 12.5
+        previewView.layer.masksToBounds = true
+        previewView.layer.borderWidth = 0.5
+        previewView.layer.borderColor = UIColor(white: 0.5, alpha: 0.35).cgColor
+
+        let titleLabel = UILabel()
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        titleLabel.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        titleLabel.textColor = Theme.textPrimary
+        titleLabel.text = L10n.t(option.titleEN, option.titleES)
+
+        let subtitleLabel = UILabel()
+        subtitleLabel.translatesAutoresizingMaskIntoConstraints = false
+        subtitleLabel.font = UIFont.systemFont(ofSize: 13, weight: .regular)
+        subtitleLabel.textColor = Theme.textSecondary
+        subtitleLabel.text = L10n.t(option.subtitleEN, option.subtitleES)
+
+        let textStack = UIStackView(arrangedSubviews: [titleLabel, subtitleLabel])
+        textStack.translatesAutoresizingMaskIntoConstraints = false
+        textStack.axis = .vertical
+        textStack.spacing = 2
+
+        cell.contentView.addSubview(previewView)
+        cell.contentView.addSubview(textStack)
+        NSLayoutConstraint.activate([
+            previewView.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 16),
+            previewView.centerYAnchor.constraint(equalTo: cell.contentView.centerYAnchor),
+            previewView.widthAnchor.constraint(equalToConstant: 56),
+            previewView.heightAnchor.constraint(equalToConstant: 56),
+
+            textStack.leadingAnchor.constraint(equalTo: previewView.trailingAnchor, constant: 14),
+            textStack.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -12),
+            textStack.centerYAnchor.constraint(equalTo: cell.contentView.centerYAnchor)
+        ])
+
+        let currentName = UIApplication.shared.alternateIconName
+        cell.accessoryType = (currentName == option.iconName) ? .checkmark : .none
+        return cell
+    }
+
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        let option = options[indexPath.row]
+        guard UIApplication.shared.supportsAlternateIcons else {
+            let alert = UIAlertController(
+                title: L10n.t("Not Supported", "No compatible"),
+                message: L10n.t("Alternate app icons are not supported on this device.", "Este dispositivo no admite iconos alternativos."),
+                preferredStyle: .alert
+            )
+            alert.addAction(UIAlertAction(title: "OK", style: .default))
+            present(alert, animated: true)
+            return
+        }
+        guard UIApplication.shared.alternateIconName != option.iconName else { return }
+
+        UIApplication.shared.setAlternateIconName(option.iconName) { [weak self] error in
+            DispatchQueue.main.async {
+                if let error = error {
+                    let alert = UIAlertController(
+                        title: L10n.t("Could Not Change Icon", "No se pudo cambiar el icono"),
+                        message: error.localizedDescription,
+                        preferredStyle: .alert
+                    )
+                    alert.addAction(UIAlertAction(title: "OK", style: .default))
+                    self?.present(alert, animated: true)
+                }
+                self?.tableView.reloadData()
+            }
+        }
     }
 }
