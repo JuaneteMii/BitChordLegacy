@@ -227,7 +227,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         compactArtist.textColor = UIColor(white: 1.0, alpha: 0.72)
 
         compactMoreButton.translatesAutoresizingMaskIntoConstraints = false
-        compactMoreButton.setImage(IconFactory.image(.more, size: 18, color: .white), for: .normal)
+        compactMoreButton.setImage(IconFactory.image(.more, size: 18, color: .white, style: .modern), for: .normal)
         compactMoreButton.tintColor = .white
         compactMoreButton.backgroundColor = UIColor(white: 1.0, alpha: 0.14)
         compactMoreButton.layer.cornerRadius = 15
@@ -264,12 +264,12 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         queueTitleLabel.textColor = .white
 
         shufflePill.translatesAutoresizingMaskIntoConstraints = false
-        shufflePill.setImage(IconFactory.image(.shuffle, size: 18, color: .white), for: .normal)
+        shufflePill.setImage(IconFactory.image(.shuffle, size: 18, color: .white, style: .modern), for: .normal)
         shufflePill.layer.cornerRadius = 10
         shufflePill.addTarget(self, action: #selector(handleShuffle), for: .touchUpInside)
 
         repeatPill.translatesAutoresizingMaskIntoConstraints = false
-        repeatPill.setImage(IconFactory.image(.repeatMode, size: 18, color: .white), for: .normal)
+        repeatPill.setImage(IconFactory.image(.repeatMode, size: 18, color: .white, style: .modern), for: .normal)
         repeatPill.layer.cornerRadius = 10
         repeatPill.addTarget(self, action: #selector(handleRepeat), for: .touchUpInside)
 
@@ -351,7 +351,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         favoriteButton.addTarget(self, action: #selector(handleFavorite), for: .touchUpInside)
 
         moreCircleButton.translatesAutoresizingMaskIntoConstraints = false
-        moreCircleButton.setImage(IconFactory.image(.more, size: 18, color: .white), for: .normal)
+        moreCircleButton.setImage(IconFactory.image(.more, size: 18, color: .white, style: .modern), for: .normal)
         moreCircleButton.tintColor = .white
         moreCircleButton.backgroundColor = UIColor(white: 1.0, alpha: 0.14)
         moreCircleButton.layer.cornerRadius = 15
@@ -391,12 +391,12 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
 
         // 9. Transport Controls (Apple Music big bold centered buttons)
         prevButton.translatesAutoresizingMaskIntoConstraints = false
-        prevButton.setImage(IconFactory.image(.previous, size: 36, color: .white), for: .normal)
+        prevButton.setImage(IconFactory.image(.previous, size: 36, color: .white, style: .modern), for: .normal)
         prevButton.tintColor = .white
         prevButton.addTarget(self, action: #selector(handlePrev), for: .touchUpInside)
 
         playPauseButton.translatesAutoresizingMaskIntoConstraints = false
-        playPauseButton.setImage(IconFactory.image(.play, size: 50, color: .white), for: .normal)
+        playPauseButton.setImage(IconFactory.image(.play, size: 50, color: .white, style: .modern), for: .normal)
         playPauseButton.tintColor = .white
         playPauseButton.addTarget(self, action: #selector(handlePlayPause), for: .touchUpInside)
 
@@ -404,7 +404,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         loadingSpinner.hidesWhenStopped = true
 
         nextButton.translatesAutoresizingMaskIntoConstraints = false
-        nextButton.setImage(IconFactory.image(.next, size: 36, color: .white), for: .normal)
+        nextButton.setImage(IconFactory.image(.next, size: 36, color: .white, style: .modern), for: .normal)
         nextButton.tintColor = .white
         nextButton.addTarget(self, action: #selector(handleNext), for: .touchUpInside)
 
@@ -426,7 +426,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         volumeView.showsRouteButton = false
 
         lyricsToggleButton.translatesAutoresizingMaskIntoConstraints = false
-        lyricsToggleButton.setImage(IconFactory.image(.lyrics, size: 22, color: .white), for: .normal)
+        lyricsToggleButton.setImage(IconFactory.image(.lyrics, size: 22, color: .white, style: .modern), for: .normal)
         lyricsToggleButton.tintColor = UIColor(white: 1.0, alpha: 0.65)
         lyricsToggleButton.layer.cornerRadius = 8
         lyricsToggleButton.addTarget(self, action: #selector(handleToggleLyrics), for: .touchUpInside)
@@ -455,7 +455,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         ])
 
         queueToggleButton.translatesAutoresizingMaskIntoConstraints = false
-        queueToggleButton.setImage(IconFactory.image(.queue, size: 22, color: .white), for: .normal)
+        queueToggleButton.setImage(IconFactory.image(.queue, size: 22, color: .white, style: .modern), for: .normal)
         queueToggleButton.tintColor = UIColor(white: 1.0, alpha: 0.65)
         queueToggleButton.layer.cornerRadius = 8
         queueToggleButton.addTarget(self, action: #selector(handleToggleQueue), for: .touchUpInside)
@@ -873,7 +873,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
 
         let isFav = LibraryStore.shared.isFavorite(track)
         let favIdleInk: UIColor = isUsingLegacyChrome ? Theme.accent : .white
-        favoriteButton.setImage(IconFactory.image(isFav ? .heartFilled : .heart, size: 16, color: isFav ? Theme.accent : favIdleInk), for: .normal)
+        favoriteButton.setImage(IconFactory.image(isFav ? .heartFilled : .heart, size: 16, color: isFav ? Theme.accent : favIdleInk, style: .modern), for: .normal)
         favoriteButton.tintColor = isFav ? Theme.accent : favIdleInk
 
         let transportInk: UIColor = isUsingLegacyChrome ? (Theme.isLight ? .black : .white) : .white
@@ -883,7 +883,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         } else {
             loadingSpinner.stopAnimating()
             playPauseButton.isHidden = false
-            playPauseButton.setImage(IconFactory.image(pm.isPlaying ? .pause : .play, size: 50, color: transportInk), for: .normal)
+            playPauseButton.setImage(IconFactory.image(pm.isPlaying ? .pause : .play, size: 50, color: transportInk, style: .modern), for: .normal)
             playPauseButton.tintColor = transportInk
         }
 

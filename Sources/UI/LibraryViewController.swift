@@ -7,6 +7,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     private let tableView = UITableView(frame: .zero, style: .plain)
     private let refreshControl = UIRefreshControl()
     private var accountLibrary = AccountLibraryData(playlists: [], albums: [], artists: [], likedSongs: [], history: [])
+    private let downloadBadgeButton = DownloadProgressNavButton()
 
     private enum CategoryRow: Int, CaseIterable {
         case playlists
@@ -78,12 +79,8 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
         view.backgroundColor = Theme.background
         navigationController?.navigationBar.prefersLargeTitles = true
 
-        navigationItem.rightBarButtonItem = UIBarButtonItem(
-            image: IconFactory.image(.plus, size: 22, color: Theme.accent),
-            style: .plain,
-            target: self,
-            action: #selector(handleCreatePlaylist)
-        )
+        downloadBadgeButton.addTarget(self, action: #selector(handleOpenActiveDownloads), for: .touchUpInside)
+        updateNavBarItems()
 
         tableView.translatesAutoresizingMaskIntoConstraints = false
         tableView.backgroundColor = Theme.background
@@ -132,7 +129,34 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
 
     @objc private func reloadData() {
         title = L10n.t("Library", "Biblioteca")
+        updateNavBarItems()
         tableView.reloadData()
+    }
+
+    private func updateNavBarItems() {
+        let plusItem = UIBarButtonItem(
+            image: IconFactory.image(.plus, size: 22, color: Theme.accent),
+            style: .plain,
+            target: self,
+            action: #selector(handleCreatePlaylist)
+        )
+        let active = DownloadManager.shared.activeDownloads
+        if !active.isEmpty {
+            downloadBadgeButton.update(progress: DownloadManager.shared.overallProgress)
+            let dlItem = UIBarButtonItem(customView: downloadBadgeButton)
+            navigationItem.rightBarButtonItems = [plusItem, dlItem]
+        } else {
+            navigationItem.rightBarButtonItems = [plusItem]
+        }
+    }
+
+    @objc private func handleOpenActiveDownloads() {
+        let vc = ActiveDownloadsViewController()
+        let nav = UINavigationController(rootViewController: vc)
+        if #available(iOS 13.0, *) {
+            nav.modalPresentationStyle = .pageSheet
+        }
+        present(nav, animated: true)
     }
 
     @objc private func handleCreatePlaylist() {
@@ -586,5 +610,191 @@ private final class LibrarySquareCardCell: UICollectionViewCell {
         task = ImageLoader.shared.load(artworkURL) { [weak self] img in
             if let img = img { self?.artView.image = img }
         }
+    }
+}
+
+// MARK: - Active Downloads Progress Ring Button & Sheet
+
+final class DownloadProgressNavButton: UIButton {
+    private let trackLayer = CAShapeLayer()
+    private let progressLayer = CAShapeLayer()
+    private let arrowView = UIImageView()
+
+    override init(frame: CGRect) {
+        super.init(frame: CGRect(x: 0, y: 0, width: 32, height: 32))
+        let center = CGPoint(x: 16, y: 16)
+        let path = UIBezierPath(arcCenter: center, radius: 13, startAngle: -.pi / 2, endAngle: 1.5 * .pi, clockwise: true)
+
+        trackLayer.path = path.cgPath
+        trackLayer.fillColor = UIColor.clear.cgColor
+        trackLayer.strokeColor = Theme.accent.withAlphaComponent(0.22).cgColor
+        trackLayer.lineWidth = 2.4
+        layer.addSublayer(trackLayer)
+
+        progressLayer.path = path.cgPath
+        progressLayer.fillColor = UIColor.clear.cgColor
+        progressLayer.strokeColor = Theme.accent.cgColor
+        progressLayer.lineWidth = 2.4
+        progressLayer.lineCap = .round
+        progressLayer.strokeEnd = 0.05
+        layer.addSublayer(progressLayer)
+
+        arrowView.translatesAutoresizingMaskIntoConstraints = false
+        arrowView.image = IconFactory.image(.download, size: 15, color: Theme.accent)
+        arrowView.tintColor = Theme.accent
+        arrowView.contentMode = .scaleAspectFit
+        arrowView.isUserInteractionEnabled = false
+        addSubview(arrowView)
+        NSLayoutConstraint.activate([
+            arrowView.centerXAnchor.constraint(equalTo: centerXAnchor),
+            arrowView.centerYAnchor.constraint(equalTo: centerYAnchor),
+            arrowView.widthAnchor.constraint(equalToConstant: 15),
+            arrowView.heightAnchor.constraint(equalToConstant: 15)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func update(progress: Float) {
+        progressLayer.strokeEnd = CGFloat(max(0.08, min(1.0, progress)))
+    }
+}
+
+final class ActiveDownloadsViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+    private let tableView = UITableView(frame: .zero, style: .plain)
+    private let emptyLabel = UILabel()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        navigationItem.title = L10n.t("Downloading", "Descargando")
+        view.backgroundColor = Theme.background
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+            title: L10n.t("Done", "Listo"),
+            style: .done,
+            target: self,
+            action: #selector(handleClose)
+        )
+        navigationItem.rightBarButtonItem?.tintColor = Theme.accent
+
+        tableView.translatesAutoresizingMaskIntoConstraints = false
+        tableView.backgroundColor = Theme.background
+        tableView.separatorColor = Theme.separator
+        tableView.rowHeight = 74
+        tableView.dataSource = self
+        tableView.delegate = self
+        tableView.tableFooterView = UIView()
+
+        emptyLabel.translatesAutoresizingMaskIntoConstraints = false
+        emptyLabel.font = UIFont.systemFont(ofSize: 15, weight: .medium)
+        emptyLabel.textColor = Theme.textSecondary
+        emptyLabel.textAlignment = .center
+        emptyLabel.text = L10n.t("All downloads have finished.", "Todas las descargas han terminado.")
+
+        view.addSubview(tableView)
+        view.addSubview(emptyLabel)
+        NSLayoutConstraint.activate([
+            tableView.topAnchor.constraint(equalTo: view.topAnchor),
+            tableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            tableView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            tableView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+
+            emptyLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            emptyLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor)
+        ])
+
+        NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: .downloadsDidChange, object: nil)
+        refresh()
+    }
+
+    @objc private func handleClose() { dismiss(animated: true) }
+
+    @objc private func refresh() {
+        let items = DownloadManager.shared.activeDownloads
+        emptyLabel.isHidden = !items.isEmpty
+        tableView.reloadData()
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        return DownloadManager.shared.activeDownloads.count
+    }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let item = DownloadManager.shared.activeDownloads[indexPath.row]
+        let cell = UITableViewCell(style: .default, reuseIdentifier: "ActiveDlCell")
+        cell.backgroundColor = Theme.background
+        cell.selectionStyle = .none
+
+        let art = UIImageView(image: IconFactory.artworkPlaceholder)
+        art.translatesAutoresizingMaskIntoConstraints = false
+        art.contentMode = .scaleAspectFill
+        art.layer.cornerRadius = 6
+        art.layer.masksToBounds = true
+        ImageLoader.shared.load(item.track.artworkURL) { img in
+            if let img = img { art.image = img }
+        }
+
+        let titleLbl = UILabel()
+        titleLbl.translatesAutoresizingMaskIntoConstraints = false
+        titleLbl.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
+        titleLbl.textColor = Theme.textPrimary
+        titleLbl.text = item.track.title
+
+        let subLbl = UILabel()
+        subLbl.translatesAutoresizingMaskIntoConstraints = false
+        subLbl.font = UIFont.systemFont(ofSize: 12, weight: .regular)
+        subLbl.textColor = Theme.textSecondary
+        subLbl.text = item.qualityLabel.isEmpty
+            ? "\(item.track.artist) • \(item.statusText)"
+            : "\(item.track.artist) • \(item.qualityLabel) • \(item.statusText)"
+
+        let bar = UIProgressView(progressViewStyle: .default)
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        bar.progressTintColor = Theme.accent
+        bar.trackTintColor = Theme.separator
+        bar.progress = item.progress
+
+        let cancelBtn = UIButton(type: .system)
+        cancelBtn.translatesAutoresizingMaskIntoConstraints = false
+        cancelBtn.setTitle(L10n.t("Cancel", "Cancelar"), for: .normal)
+        cancelBtn.setTitleColor(Theme.accent, for: .normal)
+        cancelBtn.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .semibold)
+        cancelBtn.tag = indexPath.row
+        cancelBtn.addTarget(self, action: #selector(handleCancelRow(_:)), for: .touchUpInside)
+
+        cell.contentView.addSubview(art)
+        cell.contentView.addSubview(titleLbl)
+        cell.contentView.addSubview(subLbl)
+        cell.contentView.addSubview(bar)
+        cell.contentView.addSubview(cancelBtn)
+
+        NSLayoutConstraint.activate([
+            art.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 16),
+            art.centerYAnchor.constraint(equalTo: cell.contentView.centerYAnchor),
+            art.widthAnchor.constraint(equalToConstant: 46),
+            art.heightAnchor.constraint(equalToConstant: 46),
+
+            cancelBtn.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -14),
+            cancelBtn.centerYAnchor.constraint(equalTo: cell.contentView.centerYAnchor),
+            cancelBtn.widthAnchor.constraint(greaterThanOrEqualToConstant: 56),
+
+            titleLbl.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 12),
+            titleLbl.leadingAnchor.constraint(equalTo: art.trailingAnchor, constant: 12),
+            titleLbl.trailingAnchor.constraint(equalTo: cancelBtn.leadingAnchor, constant: -8),
+
+            subLbl.topAnchor.constraint(equalTo: titleLbl.bottomAnchor, constant: 2),
+            subLbl.leadingAnchor.constraint(equalTo: titleLbl.leadingAnchor),
+            subLbl.trailingAnchor.constraint(equalTo: titleLbl.trailingAnchor),
+
+            bar.topAnchor.constraint(equalTo: subLbl.bottomAnchor, constant: 6),
+            bar.leadingAnchor.constraint(equalTo: titleLbl.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: titleLbl.trailingAnchor)
+        ])
+        return cell
+    }
+
+    @objc private func handleCancelRow(_ sender: UIButton) {
+        let items = DownloadManager.shared.activeDownloads
+        guard sender.tag >= 0, sender.tag < items.count else { return }
+        DownloadManager.shared.cancelDownload(trackId: items[sender.tag].track.id)
     }
 }

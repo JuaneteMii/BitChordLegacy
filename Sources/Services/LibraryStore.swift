@@ -7,6 +7,36 @@ extension Notification.Name {
     static let themeDidChange = Notification.Name("BitChordLegacy.themeDidChange")
 }
 
+enum PlayerStyleMode: String, Codable, CaseIterable {
+    case modern
+    case ios13
+    case ios12
+
+    var displayName: String {
+        switch self {
+        case .modern: return L10n.t("Modern (iOS 14+)", "Moderno (iOS 14+)")
+        case .ios13: return L10n.t("Legacy (iOS 13)", "Heredado (iOS 13)")
+        case .ios12: return L10n.t("Classic (iOS 12)", "Clásico (iOS 12)")
+        }
+    }
+
+    var shortName: String {
+        switch self {
+        case .modern: return L10n.t("Modern", "Moderno")
+        case .ios13: return "iOS 13"
+        case .ios12: return "iOS 12"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .modern: return L10n.t("Full-screen animated color backdrop", "Fondo de color animado a pantalla completa")
+        case .ios13: return L10n.t("Card sheet; color backdrop only in Lyrics", "Ventana clásica; fondo de color solo en Letras")
+        case .ios12: return L10n.t("Authentic iOS 12 card with scroll-down queue & iOS 12 icons", "Ventana clásica de iOS 12 con cola al deslizar e iconos iOS 12")
+        }
+    }
+}
+
 struct DownloadedTrackRecord: Codable, Equatable {
     let track: Track
     let fileName: String
@@ -38,8 +68,12 @@ final class LibraryStore {
         var noRepeatInSession: Bool?
         var showQueueHistory: Bool?
         var legacyPlayerStyle: Bool?
+        var playerStyle: PlayerStyleMode?
         var wordByWordLyricsEnabled: Bool?
         var classicIOS12Icons: Bool?
+        var hasCompletedOnboarding: Bool?
+        var lastQueue: [Track]?
+        var lastQueueIndex: Int?
         var playCounts: [String: Int]?
         var artistPlayCounts: [String: Int]?
         var playedTracksCache: [String: Track]?
@@ -105,8 +139,12 @@ final class LibraryStore {
     var showQueueHistory: Bool = false {
         didSet { save() }
     }
-    var legacyPlayerStyle: Bool = false {
+    var playerStyle: PlayerStyleMode = .modern {
         didSet { save() }
+    }
+    var legacyPlayerStyle: Bool {
+        get { return playerStyle == .ios13 }
+        set { playerStyle = newValue ? .ios13 : .modern }
     }
     var wordByWordLyricsEnabled: Bool = true {
         didSet { save() }
@@ -118,6 +156,21 @@ final class LibraryStore {
                 NotificationCenter.default.post(name: .themeDidChange, object: nil)
             }
         }
+    }
+    var hasCompletedOnboarding: Bool {
+        get { return UserDefaults.standard.bool(forKey: "bitchord.hasCompletedOnboarding") }
+        set {
+            UserDefaults.standard.set(newValue, forKey: "bitchord.hasCompletedOnboarding")
+            save()
+        }
+    }
+    private(set) var lastQueue: [Track] = []
+    private(set) var lastQueueIndex: Int = -1
+
+    func saveLastPlaybackState(queue: [Track], currentIndex: Int) {
+        lastQueue = Array(queue.prefix(30))
+        lastQueueIndex = (currentIndex >= 0 && currentIndex < lastQueue.count) ? currentIndex : (lastQueue.isEmpty ? -1 : 0)
+        save()
     }
     private(set) var originalAudioTrackIDs = Set<String>()
     private(set) var playCounts: [String: Int] = [:]
@@ -159,9 +212,20 @@ final class LibraryStore {
         swipeToPlayNext = state.swipeToPlayNext ?? true
         noRepeatInSession = state.noRepeatInSession ?? true
         showQueueHistory = state.showQueueHistory ?? false
-        legacyPlayerStyle = state.legacyPlayerStyle ?? false
+        if let style = state.playerStyle {
+            playerStyle = style
+        } else if state.legacyPlayerStyle == true {
+            playerStyle = .ios13
+        } else {
+            playerStyle = .modern
+        }
         wordByWordLyricsEnabled = state.wordByWordLyricsEnabled ?? true
         classicIOS12Icons = state.classicIOS12Icons ?? false
+        if state.hasCompletedOnboarding == true {
+            UserDefaults.standard.set(true, forKey: "bitchord.hasCompletedOnboarding")
+        }
+        lastQueue = state.lastQueue ?? []
+        lastQueueIndex = state.lastQueueIndex ?? -1
         playCounts = state.playCounts ?? [:]
         artistPlayCounts = state.artistPlayCounts ?? [:]
         playedTracksCache = state.playedTracksCache ?? [:]
@@ -189,9 +253,13 @@ final class LibraryStore {
             swipeToPlayNext: swipeToPlayNext,
             noRepeatInSession: noRepeatInSession,
             showQueueHistory: showQueueHistory,
-            legacyPlayerStyle: legacyPlayerStyle,
+            legacyPlayerStyle: playerStyle == .ios13,
+            playerStyle: playerStyle,
             wordByWordLyricsEnabled: wordByWordLyricsEnabled,
             classicIOS12Icons: classicIOS12Icons,
+            hasCompletedOnboarding: hasCompletedOnboarding,
+            lastQueue: lastQueue,
+            lastQueueIndex: lastQueueIndex,
             playCounts: playCounts,
             artistPlayCounts: artistPlayCounts,
             playedTracksCache: playedTracksCache,
@@ -305,9 +373,20 @@ final class LibraryStore {
         swipeToPlayNext = state.swipeToPlayNext ?? true
         noRepeatInSession = state.noRepeatInSession ?? true
         showQueueHistory = state.showQueueHistory ?? false
-        legacyPlayerStyle = state.legacyPlayerStyle ?? false
+        if let style = state.playerStyle {
+            playerStyle = style
+        } else if state.legacyPlayerStyle == true {
+            playerStyle = .ios13
+        } else {
+            playerStyle = .modern
+        }
         wordByWordLyricsEnabled = state.wordByWordLyricsEnabled ?? true
         classicIOS12Icons = state.classicIOS12Icons ?? false
+        if state.hasCompletedOnboarding == true {
+            UserDefaults.standard.set(true, forKey: "bitchord.hasCompletedOnboarding")
+        }
+        lastQueue = state.lastQueue ?? []
+        lastQueueIndex = state.lastQueueIndex ?? -1
         playCounts = state.playCounts ?? [:]
         artistPlayCounts = state.artistPlayCounts ?? [:]
         playedTracksCache = state.playedTracksCache ?? [:]

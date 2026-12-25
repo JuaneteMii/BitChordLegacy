@@ -81,7 +81,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         switch section {
         case 0: return AuthStore.shared.isSignedIn ? 2 : 1
         case 1: return 4
-        case 2: return 3
+        case 2: return 4
         default: return 2
         }
     }
@@ -159,7 +159,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             case 1:
                 cell.imageView?.image = makeCategoryBadge(icon: .lyrics, color: Theme.accent)
                 cell.textLabel?.text = L10n.t("Player & Lyrics", "Reproductor y letras")
-                cell.detailTextLabel?.text = LibraryStore.shared.legacyPlayerStyle ? "iOS 13" : L10n.t("Modern", "Moderno")
+                cell.detailTextLabel?.text = LibraryStore.shared.playerStyle.shortName
             case 2:
                 cell.imageView?.image = makeCategoryBadge(icon: .play, color: UIColor(red: 1.0, green: 0.58, blue: 0.0, alpha: 1.0))
                 cell.textLabel?.text = L10n.t("Playback & Queue", "Reproducción y cola")
@@ -187,10 +187,14 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
                 cell.imageView?.image = makeCategoryBadge(icon: .download, color: UIColor(red: 0.20, green: 0.72, blue: 0.52, alpha: 1.0))
                 cell.textLabel?.text = L10n.t("Backup & Storage", "Copia y almacenamiento")
                 cell.detailTextLabel?.text = ImageLoader.shared.diskCacheSizeFormatted()
-            default:
+            case 2:
                 cell.imageView?.image = makeCategoryBadge(icon: .search, color: UIColor(red: 0.55, green: 0.55, blue: 0.58, alpha: 1.0))
                 cell.textLabel?.text = L10n.t("Language", "Idioma")
                 cell.detailTextLabel?.text = LibraryStore.shared.appLanguage.displayName
+            default:
+                cell.imageView?.image = makeCategoryBadge(icon: .plus, color: UIColor(red: 0.69, green: 0.32, blue: 0.87, alpha: 1.0))
+                cell.textLabel?.text = L10n.t("Welcome Setup", "Asistente de bienvenida")
+                cell.detailTextLabel?.text = nil
             }
             return cell
         }
@@ -202,7 +206,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         cell.detailTextLabel?.textColor = Theme.textSecondary
         if indexPath.row == 0 {
             cell.textLabel?.text = "BitChord Legacy"
-            cell.detailTextLabel?.text = "v2.6.5 (iOS 12+)"
+            cell.detailTextLabel?.text = "v2.7.0 (iOS 12+)"
         } else {
             cell.textLabel?.text = L10n.t("System Version", "Versión del sistema")
             cell.detailTextLabel?.text = "iOS \(UIDevice.current.systemVersion)"
@@ -240,6 +244,16 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             }
             navigationController?.pushViewController(vc, animated: true)
         } else if indexPath.section == 2 {
+            if indexPath.row == 3 {
+                let welcome = WelcomeSetupViewController()
+                if #available(iOS 13.0, *) {
+                    welcome.modalPresentationStyle = .pageSheet
+                } else {
+                    welcome.modalPresentationStyle = .fullScreen
+                }
+                present(welcome, animated: true)
+                return
+            }
             let vc: UIViewController
             switch indexPath.row {
             case 0: vc = ReplayStatsViewController()
@@ -428,19 +442,39 @@ final class PlayerSettingsViewController: UIViewController, UITableViewDataSourc
         ])
     }
 
-    func numberOfSections(in tableView: UITableView) -> Int { return 2 }
+    func numberOfSections(in tableView: UITableView) -> Int { return 3 }
 
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        return section == 0
-            ? L10n.t("Now Playing", "Reproductor")
-            : L10n.t("Lyrics", "Letras")
+        switch section {
+        case 0: return L10n.t("Player Style", "Estilo del reproductor")
+        case 1: return L10n.t("Now Playing", "Reproductor")
+        default: return L10n.t("Lyrics", "Letras")
+        }
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        return section == 0 ? 3 : 2
+        switch section {
+        case 0: return PlayerStyleMode.allCases.count
+        case 1: return 2
+        default: return 2
+        }
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        if indexPath.section == 0 {
+            let style = PlayerStyleMode.allCases[indexPath.row]
+            let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "PlayerStyleCell")
+            cell.backgroundColor = Theme.surface
+            cell.tintColor = Theme.accent
+            cell.textLabel?.text = style.displayName
+            cell.textLabel?.textColor = Theme.textPrimary
+            cell.detailTextLabel?.text = style.subtitle
+            cell.detailTextLabel?.textColor = Theme.textSecondary
+            cell.detailTextLabel?.numberOfLines = 2
+            cell.accessoryType = (LibraryStore.shared.playerStyle == style) ? .checkmark : .none
+            return cell
+        }
+
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "PlayerOptCell")
         cell.backgroundColor = Theme.surface
         cell.selectionStyle = .none
@@ -450,19 +484,13 @@ final class PlayerSettingsViewController: UIViewController, UITableViewDataSourc
         let toggle = UISwitch()
         toggle.onTintColor = Theme.accent
 
-        if indexPath.section == 0 {
-            switch indexPath.row {
-            case 0:
-                cell.textLabel?.text = L10n.t("Legacy Player (iOS 13)", "Reproductor heredado (iOS 13)")
-                cell.detailTextLabel?.text = L10n.t("Classic white/dark card sheet; color backdrop only in Lyrics", "Ventana clásica blanca/oscura; fondo de color solo en Letras")
-                toggle.isOn = LibraryStore.shared.legacyPlayerStyle
-                toggle.addTarget(self, action: #selector(handleToggleLegacyPlayer(_:)), for: .valueChanged)
-            case 1:
+        if indexPath.section == 1 {
+            if indexPath.row == 0 {
                 cell.textLabel?.text = L10n.t("Show Technical Details", "Mostrar datos técnicos")
                 cell.detailTextLabel?.text = L10n.t("Codec & bitrate badge in the player", "Códec y tasa de bits en el reproductor")
                 toggle.isOn = LibraryStore.shared.showTechnicalSpecs
                 toggle.addTarget(self, action: #selector(handleToggleTechSpecs(_:)), for: .valueChanged)
-            default:
+            } else {
                 cell.textLabel?.text = L10n.t("Hide Volume Bar", "Ocultar barra de volumen")
                 cell.detailTextLabel?.text = L10n.t("Remove the volume slider from Now Playing", "Quita el control de volumen del reproductor principal")
                 toggle.isOn = LibraryStore.shared.hideVolumeBar
@@ -485,7 +513,14 @@ final class PlayerSettingsViewController: UIViewController, UITableViewDataSourc
         return cell
     }
 
-    @objc private func handleToggleLegacyPlayer(_ sender: UISwitch) { LibraryStore.shared.legacyPlayerStyle = sender.isOn }
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        if indexPath.section == 0 {
+            LibraryStore.shared.playerStyle = PlayerStyleMode.allCases[indexPath.row]
+            tableView.reloadSections(IndexSet(integer: 0), with: .none)
+        }
+    }
+
     @objc private func handleToggleTechSpecs(_ sender: UISwitch) { LibraryStore.shared.showTechnicalSpecs = sender.isOn }
     @objc private func handleToggleHideVolume(_ sender: UISwitch) { LibraryStore.shared.hideVolumeBar = sender.isOn }
     @objc private func handleToggleDimLyrics(_ sender: UISwitch) { LibraryStore.shared.dimInactiveLyrics = sender.isOn }

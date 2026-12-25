@@ -17,13 +17,27 @@ final class MainTabBarController: UITabBarController {
         NotificationCenter.default.addObserver(self, selector: #selector(applyTheme), name: .themeDidChange, object: nil)
     }
 
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if !LibraryStore.shared.hasCompletedOnboarding && presentedViewController == nil {
+            let welcome = WelcomeSetupViewController()
+            if #available(iOS 13.0, *) {
+                welcome.modalPresentationStyle = .pageSheet
+                welcome.isModalInPresentation = true
+            } else {
+                welcome.modalPresentationStyle = .fullScreen
+            }
+            present(welcome, animated: true)
+        }
+    }
+
     @objc private func applyTheme() {
         view.backgroundColor = Theme.background
         let solidTabBg: UIColor = Theme.isLight ? .white : UIColor(red: 0.07, green: 0.07, blue: 0.08, alpha: 1.0)
         tabBar.barStyle = Theme.isLight ? .default : .black
         tabBar.isTranslucent = false
         tabBar.barTintColor = solidTabBg
-        tabBar.unselectedItemTintColor = Theme.textSecondary
+        tabBar.unselectedItemTintColor = Theme.isLight ? UIColor(white: 0.58, alpha: 1.0) : UIColor(white: 0.55, alpha: 1.0)
         if #available(iOS 13.0, *) {
             let tabBarApp = UITabBarAppearance()
             tabBarApp.configureWithOpaqueBackground()
@@ -108,17 +122,28 @@ final class MainTabBarController: UITabBarController {
     private func setupMiniPlayer() {
         miniPlayer.translatesAutoresizingMaskIntoConstraints = false
         miniPlayer.onTap = { [weak self] in
-            let nowPlaying = NowPlayingViewController()
-            if LibraryStore.shared.legacyPlayerStyle {
+            switch LibraryStore.shared.playerStyle {
+            case .ios12:
+                let classic = ClassicIOS12PlayerViewController()
+                if #available(iOS 13.0, *) {
+                    classic.modalPresentationStyle = .pageSheet
+                } else {
+                    classic.modalPresentationStyle = .overFullScreen
+                }
+                self?.present(classic, animated: true)
+            case .ios13:
+                let nowPlaying = NowPlayingViewController()
                 if #available(iOS 13.0, *) {
                     nowPlaying.modalPresentationStyle = .pageSheet
                 } else {
                     nowPlaying.modalPresentationStyle = .overFullScreen
                 }
-            } else {
+                self?.present(nowPlaying, animated: true)
+            case .modern:
+                let nowPlaying = NowPlayingViewController()
                 nowPlaying.modalPresentationStyle = .fullScreen
+                self?.present(nowPlaying, animated: true)
             }
-            self?.present(nowPlaying, animated: true)
         }
 
         view.addSubview(miniPlayer)

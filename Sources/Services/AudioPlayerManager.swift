@@ -104,7 +104,25 @@ final class AudioPlayerManager {
         configureRemoteCommands()
         observeTime()
         observeInterruptions()
+        restoreLastPlaybackState()
         InnerTubeClient.shared.warmUpAnonymousVisitor()
+    }
+
+    private func restoreLastPlaybackState() {
+        let savedQueue = LibraryStore.shared.lastQueue
+        if !savedQueue.isEmpty {
+            queue = savedQueue
+            let idx = LibraryStore.shared.lastQueueIndex
+            currentIndex = (idx >= 0 && idx < savedQueue.count) ? idx : 0
+        } else if let recent = LibraryStore.shared.recentlyPlayed.first {
+            queue = [recent]
+            currentIndex = 0
+        }
+        if let track = currentTrack {
+            duration = track.durationSeconds
+            expectedDuration = track.durationSeconds
+            activeSourceName = track.source.rawValue
+        }
     }
 
     // MARK: - Audio Session & Remote Controls
@@ -311,6 +329,10 @@ final class AudioPlayerManager {
 
     func play() {
         guard currentTrack != nil else { return }
+        if player.currentItem == nil && !isLoading {
+            startCurrentTrack()
+            return
+        }
         configureAudioSession()
         player.play()
         isPlaying = true
@@ -452,6 +474,7 @@ final class AudioPlayerManager {
         player.pause()
         sessionPlayedIDs.insert(track.id)
         LibraryStore.shared.recordPlayed(track)
+        LibraryStore.shared.saveLastPlaybackState(queue: queue, currentIndex: currentIndex)
         NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
         fetchInfiniteAutoplayIfNeeded()
 

@@ -52,7 +52,7 @@ enum Theme {
         tabAppearance.isTranslucent = false
         tabAppearance.barTintColor = light ? .white : UIColor(red: 0.07, green: 0.07, blue: 0.08, alpha: 1.0)
         tabAppearance.tintColor = accent
-        tabAppearance.unselectedItemTintColor = textSecondary
+        tabAppearance.unselectedItemTintColor = light ? UIColor(white: 0.58, alpha: 1.0) : UIColor(white: 0.55, alpha: 1.0)
 
         if #available(iOS 13.0, *) {
             let navBarApp = UINavigationBarAppearance()
@@ -100,9 +100,21 @@ enum IconFactory {
         case chevronDown, chevronRight, plus, musicNote, trash, airplay, profile
     }
 
-    static func image(_ name: Name, size: CGFloat = 22, color: UIColor = .white) -> UIImage {
+    enum StyleOverride {
+        case automatic
+        case modern
+        case classicIOS12
+    }
+
+    static func image(_ name: Name, size: CGFloat = 22, color: UIColor = .white, style: StyleOverride = .automatic) -> UIImage {
         // Optional authentic Apple Music iOS 12 icon pack (works across iOS 12–18+)
-        if LibraryStore.shared.classicIOS12Icons {
+        let useClassic: Bool
+        switch style {
+        case .classicIOS12: useClassic = true
+        case .modern: useClassic = false
+        case .automatic: useClassic = LibraryStore.shared.classicIOS12Icons
+        }
+        if useClassic {
             let classicAsset: String?
             switch name {
             case .library: classicAsset = "classic_library"

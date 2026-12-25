@@ -59,9 +59,15 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
 
         miniPlayer.translatesAutoresizingMaskIntoConstraints = false
         miniPlayer.onTap = { [weak self] in
-            let nowPlaying = NowPlayingViewController()
-            nowPlaying.modalPresentationStyle = LibraryStore.shared.legacyPlayerStyle ? .pageSheet : .fullScreen
-            self?.present(nowPlaying, animated: true)
+            if LibraryStore.shared.playerStyle == .ios12 {
+                let classic = ClassicIOS12PlayerViewController()
+                classic.modalPresentationStyle = .pageSheet
+                self?.present(classic, animated: true)
+            } else {
+                let nowPlaying = NowPlayingViewController()
+                nowPlaying.modalPresentationStyle = LibraryStore.shared.legacyPlayerStyle ? .pageSheet : .fullScreen
+                self?.present(nowPlaying, animated: true)
+            }
         }
 
         sidebarView.addSubview(sidebarTitleLabel)
