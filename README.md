@@ -2,7 +2,7 @@
 
 A native **UIKit (Swift)** music client inspired by [BitChord](https://github.com/bagumamartin/BitChord) and classic **Apple Music (iOS 12 / iOS 13)**, built from the ground up to run smoothly on **iOS 12.0 through iOS 18+** on both **iPhone** and **iPad** (compatible with **TrollStore**, **AppSync**, and **Sideloadly**).
 
-<img width="4721" height="2851" alt="banner" src="https://github.com/user-attachments/assets/af7f7bed-4930-4729-b10e-d2aba54d86b2" />
+<img width="4721" height="2851" alt="BitchordLegacy" src="https://github.com/user-attachments/assets/4a18ba41-e3ef-4807-b524-deb742bd3075" />
 
 ---
 
