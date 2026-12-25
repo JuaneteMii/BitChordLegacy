@@ -56,19 +56,23 @@ final class MainTabBarController: UITabBarController {
 
     private func setupTabs() {
         // Keep 27pt PNG icons on iOS 12 (matches Apple Music iOS 12), and standard 20pt SF Symbols on iOS 13+
+        // music.note.square.stack.fill has a smaller optical box on iOS 13+, so give it 24pt there.
         let iconSize: CGFloat
+        let libraryIconSize: CGFloat
         if #available(iOS 13.0, *) {
             iconSize = 20
+            libraryIconSize = 24
         } else {
             iconSize = 27
+            libraryIconSize = 27
         }
 
         // Exact Apple Music iOS 12 tab order: Library, For You (Heart), Explore (Music Note), BitChord (Profile), Search
         let library = UINavigationController(rootViewController: LibraryViewController())
         library.tabBarItem = UITabBarItem(
             title: L10n.t("Library", "Biblioteca"),
-            image: IconFactory.image(.library, size: iconSize, color: Theme.textSecondary),
-            selectedImage: IconFactory.image(.library, size: iconSize, color: Theme.accent)
+            image: IconFactory.image(.library, size: libraryIconSize, color: Theme.textSecondary),
+            selectedImage: IconFactory.image(.library, size: libraryIconSize, color: Theme.accent)
         )
 
         let forYou = UINavigationController(rootViewController: HomeViewController(isExplore: false))
