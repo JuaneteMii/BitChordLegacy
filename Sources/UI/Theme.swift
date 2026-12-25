@@ -101,6 +101,45 @@ enum IconFactory {
     }
 
     static func image(_ name: Name, size: CGFloat = 22, color: UIColor = .white) -> UIImage {
+        // Optional authentic Apple Music iOS 12 icon pack (works across iOS 12–18+)
+        if LibraryStore.shared.classicIOS12Icons {
+            let classicAsset: String?
+            switch name {
+            case .library: classicAsset = "classic_library"
+            case .heartFilled: classicAsset = "classic_heartFilled"
+            case .musicNote: classicAsset = "classic_musicNote"
+            case .search: classicAsset = "classic_search"
+            case .profile: classicAsset = "classic_profile"
+            case .play: classicAsset = "classic_play"
+            case .pause: classicAsset = "classic_pause"
+            case .next: classicAsset = "classic_next"
+            case .previous: classicAsset = "classic_previous"
+            case .airplay: classicAsset = "classic_airplay"
+            case .shuffle: classicAsset = "classic_shuffle"
+            case .repeatMode: classicAsset = "classic_repeatMode"
+            case .lyrics: classicAsset = "classic_lyrics"
+            case .queue: classicAsset = "classic_queue"
+            case .heart: classicAsset = "classic_heart"
+            case .more: classicAsset = "classic_more"
+            case .download: classicAsset = "classic_download"
+            case .plus: classicAsset = "classic_plus"
+            case .checkmark: classicAsset = "classic_checkmark"
+            default: classicAsset = nil
+            }
+            if let assetName = classicAsset, let classic = UIImage(named: assetName) {
+                let maxDim = max(classic.size.width, classic.size.height)
+                if maxDim > 0 {
+                    let scale = size / maxDim
+                    let targetSize = CGSize(width: classic.size.width * scale, height: classic.size.height * scale)
+                    let resized = UIGraphicsImageRenderer(size: targetSize).image { _ in
+                        classic.draw(in: CGRect(origin: .zero, size: targetSize))
+                    }
+                    return resized.withRenderingMode(.alwaysTemplate)
+                }
+                return classic.withRenderingMode(.alwaysTemplate)
+            }
+        }
+
         if #available(iOS 13.0, *) {
             let symbolName: String
             switch name {

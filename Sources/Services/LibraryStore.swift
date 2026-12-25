@@ -39,6 +39,7 @@ final class LibraryStore {
         var showQueueHistory: Bool?
         var legacyPlayerStyle: Bool?
         var wordByWordLyricsEnabled: Bool?
+        var classicIOS12Icons: Bool?
         var playCounts: [String: Int]?
         var artistPlayCounts: [String: Int]?
         var playedTracksCache: [String: Track]?
@@ -110,6 +111,14 @@ final class LibraryStore {
     var wordByWordLyricsEnabled: Bool = true {
         didSet { save() }
     }
+    var classicIOS12Icons: Bool = false {
+        didSet {
+            save()
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .themeDidChange, object: nil)
+            }
+        }
+    }
     private(set) var originalAudioTrackIDs = Set<String>()
     private(set) var playCounts: [String: Int] = [:]
     private(set) var artistPlayCounts: [String: Int] = [:]
@@ -152,6 +161,7 @@ final class LibraryStore {
         showQueueHistory = state.showQueueHistory ?? false
         legacyPlayerStyle = state.legacyPlayerStyle ?? false
         wordByWordLyricsEnabled = state.wordByWordLyricsEnabled ?? true
+        classicIOS12Icons = state.classicIOS12Icons ?? false
         playCounts = state.playCounts ?? [:]
         artistPlayCounts = state.artistPlayCounts ?? [:]
         playedTracksCache = state.playedTracksCache ?? [:]
@@ -181,6 +191,7 @@ final class LibraryStore {
             showQueueHistory: showQueueHistory,
             legacyPlayerStyle: legacyPlayerStyle,
             wordByWordLyricsEnabled: wordByWordLyricsEnabled,
+            classicIOS12Icons: classicIOS12Icons,
             playCounts: playCounts,
             artistPlayCounts: artistPlayCounts,
             playedTracksCache: playedTracksCache,
@@ -296,6 +307,7 @@ final class LibraryStore {
         showQueueHistory = state.showQueueHistory ?? false
         legacyPlayerStyle = state.legacyPlayerStyle ?? false
         wordByWordLyricsEnabled = state.wordByWordLyricsEnabled ?? true
+        classicIOS12Icons = state.classicIOS12Icons ?? false
         playCounts = state.playCounts ?? [:]
         artistPlayCounts = state.artistPlayCounts ?? [:]
         playedTracksCache = state.playedTracksCache ?? [:]

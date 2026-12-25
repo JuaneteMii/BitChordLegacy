@@ -42,7 +42,36 @@ final class MainTabBarController: UITabBarController {
                 nav.navigationBar.largeTitleTextAttributes = [.foregroundColor: Theme.textPrimary]
             }
         }
+        updateTabIcons()
         setNeedsStatusBarAppearanceUpdate()
+    }
+
+    private func updateTabIcons() {
+        guard let vcs = viewControllers, vcs.count == 5 else { return }
+        let iconSize: CGFloat
+        let libraryIconSize: CGFloat
+        if LibraryStore.shared.classicIOS12Icons {
+            iconSize = 25
+            libraryIconSize = 25
+        } else if #available(iOS 13.0, *) {
+            iconSize = 20
+            libraryIconSize = 24
+        } else {
+            iconSize = 27
+            libraryIconSize = 27
+        }
+
+        let specs: [(IconFactory.Name, CGFloat)] = [
+            (.library, libraryIconSize),
+            (.heartFilled, iconSize),
+            (.musicNote, iconSize),
+            (.profile, iconSize),
+            (.search, iconSize)
+        ]
+        for (idx, spec) in specs.enumerated() {
+            vcs[idx].tabBarItem.image = IconFactory.image(spec.0, size: spec.1, color: Theme.textSecondary)
+            vcs[idx].tabBarItem.selectedImage = IconFactory.image(spec.0, size: spec.1, color: Theme.accent)
+        }
     }
 
     @objc private func updateTabTitles() {
@@ -55,55 +84,24 @@ final class MainTabBarController: UITabBarController {
     }
 
     private func setupTabs() {
-        // Keep 27pt PNG icons on iOS 12 (matches Apple Music iOS 12), and standard 20pt SF Symbols on iOS 13+
-        // music.note.square.stack.fill has a smaller optical box on iOS 13+, so give it 24pt there.
-        let iconSize: CGFloat
-        let libraryIconSize: CGFloat
-        if #available(iOS 13.0, *) {
-            iconSize = 20
-            libraryIconSize = 24
-        } else {
-            iconSize = 27
-            libraryIconSize = 27
-        }
-
         // Exact Apple Music iOS 12 tab order: Library, For You (Heart), Explore (Music Note), BitChord (Profile), Search
         let library = UINavigationController(rootViewController: LibraryViewController())
-        library.tabBarItem = UITabBarItem(
-            title: L10n.t("Library", "Biblioteca"),
-            image: IconFactory.image(.library, size: libraryIconSize, color: Theme.textSecondary),
-            selectedImage: IconFactory.image(.library, size: libraryIconSize, color: Theme.accent)
-        )
+        library.tabBarItem = UITabBarItem(title: L10n.t("Library", "Biblioteca"), image: nil, selectedImage: nil)
 
         let forYou = UINavigationController(rootViewController: HomeViewController(isExplore: false))
-        forYou.tabBarItem = UITabBarItem(
-            title: L10n.t("For You", "Para ti"),
-            image: IconFactory.image(.heartFilled, size: iconSize, color: Theme.textSecondary),
-            selectedImage: IconFactory.image(.heartFilled, size: iconSize, color: Theme.accent)
-        )
+        forYou.tabBarItem = UITabBarItem(title: L10n.t("For You", "Para ti"), image: nil, selectedImage: nil)
 
         let explore = UINavigationController(rootViewController: HomeViewController(isExplore: true))
-        explore.tabBarItem = UITabBarItem(
-            title: L10n.t("Explore", "Explorar"),
-            image: IconFactory.image(.musicNote, size: iconSize, color: Theme.textSecondary),
-            selectedImage: IconFactory.image(.musicNote, size: iconSize, color: Theme.accent)
-        )
+        explore.tabBarItem = UITabBarItem(title: L10n.t("Explore", "Explorar"), image: nil, selectedImage: nil)
 
         let bitchord = UINavigationController(rootViewController: SettingsViewController())
-        bitchord.tabBarItem = UITabBarItem(
-            title: "BitChord",
-            image: IconFactory.image(.profile, size: iconSize, color: Theme.textSecondary),
-            selectedImage: IconFactory.image(.profile, size: iconSize, color: Theme.accent)
-        )
+        bitchord.tabBarItem = UITabBarItem(title: "BitChord", image: nil, selectedImage: nil)
 
         let search = UINavigationController(rootViewController: SearchViewController())
-        search.tabBarItem = UITabBarItem(
-            title: L10n.t("Search", "Buscar"),
-            image: IconFactory.image(.search, size: iconSize, color: Theme.textSecondary),
-            selectedImage: IconFactory.image(.search, size: iconSize, color: Theme.accent)
-        )
+        search.tabBarItem = UITabBarItem(title: L10n.t("Search", "Buscar"), image: nil, selectedImage: nil)
 
         viewControllers = [library, forYou, explore, bitchord, search]
+        updateTabIcons()
         selectedIndex = 1 // Open on "Para ti / For You" by default
     }
 

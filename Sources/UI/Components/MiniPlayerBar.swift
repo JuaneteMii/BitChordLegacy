@@ -142,7 +142,11 @@ final class MiniPlayerBar: UIView {
         titleLabel.textColor = Theme.textPrimary
         artistLabel.textColor = Theme.textSecondary
         playPauseButton.tintColor = Theme.textPrimary
+        nextButton.setImage(IconFactory.image(.next, size: 20, color: .white), for: .normal)
         nextButton.tintColor = Theme.textPrimary
+        let pm = AudioPlayerManager.shared
+        let icon: IconFactory.Name = pm.isPlaying ? .pause : .play
+        playPauseButton.setImage(IconFactory.image(icon, size: 22, color: .white), for: .normal)
         spinner.style = light ? .gray : .white
         progressBar.trackTintColor = light ? UIColor(white: 0.0, alpha: 0.10) : UIColor(white: 1.0, alpha: 0.12)
     }

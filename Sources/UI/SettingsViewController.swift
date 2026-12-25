@@ -202,7 +202,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         cell.detailTextLabel?.textColor = Theme.textSecondary
         if indexPath.row == 0 {
             cell.textLabel?.text = "BitChord Legacy"
-            cell.detailTextLabel?.text = "v2.6.4 (iOS 12+)"
+            cell.detailTextLabel?.text = "v2.6.5 (iOS 12+)"
         } else {
             cell.textLabel?.text = L10n.t("System Version", "Versión del sistema")
             cell.detailTextLabel?.text = "iOS \(UIDevice.current.systemVersion)"
@@ -307,7 +307,7 @@ final class AppearanceSettingsViewController: UIViewController, UITableViewDataS
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
         case 0: return AppAppearanceMode.allCases.count
-        case 1: return 1
+        case 1: return 2
         default: return 2
         }
     }
@@ -324,17 +324,34 @@ final class AppearanceSettingsViewController: UIViewController, UITableViewDataS
             return cell
         }
         if indexPath.section == 1 {
-            let cell = UITableViewCell(style: .value1, reuseIdentifier: "AppIconRow")
-            cell.backgroundColor = Theme.surface
-            cell.textLabel?.text = L10n.t("App Icon", "Icono de la app")
-            cell.textLabel?.textColor = Theme.textPrimary
-            let isClassicLight = AppIconPickerViewController.currentIconName == "ClassicLight"
-            cell.detailTextLabel?.text = isClassicLight
-                ? L10n.t("Classic Light", "Claro clásico")
-                : L10n.t("BitChord Red", "BitChord Rojo")
-            cell.detailTextLabel?.textColor = Theme.textSecondary
-            cell.accessoryType = .disclosureIndicator
-            return cell
+            if indexPath.row == 0 {
+                let cell = UITableViewCell(style: .value1, reuseIdentifier: "AppIconRow")
+                cell.backgroundColor = Theme.surface
+                cell.textLabel?.text = L10n.t("App Icon", "Icono de la app")
+                cell.textLabel?.textColor = Theme.textPrimary
+                let isClassicLight = AppIconPickerViewController.currentIconName == "ClassicLight"
+                cell.detailTextLabel?.text = isClassicLight
+                    ? L10n.t("Classic Light", "Claro clásico")
+                    : L10n.t("BitChord Red", "BitChord Rojo")
+                cell.detailTextLabel?.textColor = Theme.textSecondary
+                cell.accessoryType = .disclosureIndicator
+                return cell
+            } else {
+                let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "ClassicIconsToggle")
+                cell.backgroundColor = Theme.surface
+                cell.selectionStyle = .none
+                cell.textLabel?.text = L10n.t("Classic iOS 12 Icons", "Iconos clásicos de iOS 12")
+                cell.textLabel?.textColor = Theme.textPrimary
+                cell.detailTextLabel?.text = L10n.t("Use original Apple Music iOS 12 icons on all iOS versions", "Usa los iconos originales de Apple Music de iOS 12 en cualquier iOS")
+                cell.detailTextLabel?.textColor = Theme.textSecondary
+                cell.detailTextLabel?.numberOfLines = 2
+                let toggle = UISwitch()
+                toggle.onTintColor = Theme.accent
+                toggle.isOn = LibraryStore.shared.classicIOS12Icons
+                toggle.addTarget(self, action: #selector(handleToggleClassicIcons(_:)), for: .valueChanged)
+                cell.accessoryView = toggle
+                return cell
+            }
         }
 
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "VisualToggleCell")
@@ -364,9 +381,13 @@ final class AppearanceSettingsViewController: UIViewController, UITableViewDataS
         tableView.deselectRow(at: indexPath, animated: true)
         if indexPath.section == 0 {
             LibraryStore.shared.appearanceMode = AppAppearanceMode.allCases[indexPath.row]
-        } else if indexPath.section == 1 {
+        } else if indexPath.section == 1 && indexPath.row == 0 {
             navigationController?.pushViewController(AppIconPickerViewController(), animated: true)
         }
+    }
+
+    @objc private func handleToggleClassicIcons(_ sender: UISwitch) {
+        LibraryStore.shared.classicIOS12Icons = sender.isOn
     }
 
     @objc private func handleToggleAnimatedCovers(_ sender: UISwitch) {
