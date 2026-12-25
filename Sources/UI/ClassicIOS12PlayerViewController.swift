@@ -9,6 +9,9 @@ import UIKit
 /// - Scroll down to reveal Shuffle / Repeat pills and "Up Next / A continuación" queue
 /// - Plain scrollable Lyrics sheet accessible from the ••• menu (matching iOS 12 Apple Music)
 final class ClassicIOS12PlayerViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+    var embeddedInSideSheet: Bool = false
+    var onCustomDismiss: (() -> Void)?
+
     private let dimBackgroundView = UIView()
     private let cardContainer = UIView()
     private let scrollView = UIScrollView()
@@ -66,7 +69,9 @@ final class ClassicIOS12PlayerViewController: UIViewController, UITableViewDataS
 
     private func setupUI() {
         let isCardOverlay: Bool
-        if #available(iOS 13.0, *) {
+        if embeddedInSideSheet {
+            isCardOverlay = false
+        } else if #available(iOS 13.0, *) {
             isCardOverlay = false
         } else {
             isCardOverlay = true
@@ -282,7 +287,8 @@ final class ClassicIOS12PlayerViewController: UIViewController, UITableViewDataS
         belowFoldSubviews.forEach { contentView.addSubview($0) }
 
         let screenBounds = UIScreen.main.bounds
-        let artSide = min(screenBounds.width - 56, max(220, screenBounds.height * 0.40))
+        let effectiveWidth = embeddedInSideSheet ? CGFloat(390) : screenBounds.width
+        let artSide = min(effectiveWidth - 56, max(220, screenBounds.height * 0.40))
         let qHeight = queueTableView.heightAnchor.constraint(equalToConstant: 200)
         queueHeightConstraint = qHeight
 
@@ -555,7 +561,13 @@ final class ClassicIOS12PlayerViewController: UIViewController, UITableViewDataS
 
     // MARK: - Actions
 
-    @objc private func handleDismiss() { dismiss(animated: true) }
+    @objc private func handleDismiss() {
+        if let custom = onCustomDismiss {
+            custom()
+        } else {
+            dismiss(animated: true)
+        }
+    }
     @objc private func handlePrev() { AudioPlayerManager.shared.previousTrack() }
     @objc private func handlePlayPause() { AudioPlayerManager.shared.togglePlayPause() }
     @objc private func handleNext() { AudioPlayerManager.shared.nextTrack() }

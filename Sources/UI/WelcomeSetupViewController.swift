@@ -115,20 +115,18 @@ final class WelcomeSetupViewController: UIViewController {
         iconsSegment.addTarget(self, action: #selector(handleIconsChanged), for: .valueChanged)
         contentStack.addArrangedSubview(iconsSegment)
 
-        // Player Style (iPhone only — iPad uses its dedicated split-screen player)
-        if UIDevice.current.userInterfaceIdiom != .pad {
-            configureHeader(playerHeader)
-            contentStack.addArrangedSubview(playerHeader)
-            playerSegment.insertSegment(withTitle: "iOS 14+", at: 0, animated: false)
-            playerSegment.insertSegment(withTitle: "iOS 13", at: 1, animated: false)
-            playerSegment.insertSegment(withTitle: "iOS 12", at: 2, animated: false)
-            playerSegment.addTarget(self, action: #selector(handlePlayerChanged), for: .valueChanged)
-            contentStack.addArrangedSubview(playerSegment)
+        // Player & Layout Style (works on both iPhone and iPad!)
+        configureHeader(playerHeader)
+        contentStack.addArrangedSubview(playerHeader)
+        playerSegment.insertSegment(withTitle: "iOS 14+", at: 0, animated: false)
+        playerSegment.insertSegment(withTitle: "iOS 13", at: 1, animated: false)
+        playerSegment.insertSegment(withTitle: "iOS 12", at: 2, animated: false)
+        playerSegment.addTarget(self, action: #selector(handlePlayerChanged), for: .valueChanged)
+        contentStack.addArrangedSubview(playerSegment)
 
-            playerDescLabel.font = UIFont.systemFont(ofSize: 12, weight: .regular)
-            playerDescLabel.numberOfLines = 2
-            contentStack.addArrangedSubview(playerDescLabel)
-        }
+        playerDescLabel.font = UIFont.systemFont(ofSize: 12, weight: .regular)
+        playerDescLabel.numberOfLines = 2
+        contentStack.addArrangedSubview(playerDescLabel)
 
         // Bottom fixed buttons
         signInButton.translatesAutoresizingMaskIntoConstraints = false
@@ -217,11 +215,25 @@ final class WelcomeSetupViewController: UIViewController {
         iconsSegment.setTitle(L10n.t("Modern", "Modernos"), forSegmentAt: 0)
         iconsSegment.setTitle(L10n.t("Classic iOS 12", "Clásicos iOS 12"), forSegmentAt: 1)
 
-        playerHeader.text = L10n.t("Now Playing Style", "Estilo del reproductor")
-        playerSegment.setTitle(L10n.t("Modern (iOS 14+)", "Moderno (14+)"), forSegmentAt: 0)
+        let isPad = UIDevice.current.userInterfaceIdiom == .pad
+        playerHeader.text = isPad
+            ? L10n.t("iPad Layout & Player Style", "Diseño de iPad y reproductor")
+            : L10n.t("Now Playing Style", "Estilo del reproductor")
+        playerSegment.setTitle(L10n.t("Modern (14+)", "Moderno (14+)"), forSegmentAt: 0)
         playerSegment.setTitle("iOS 13", forSegmentAt: 1)
         playerSegment.setTitle("iOS 12", forSegmentAt: 2)
-        playerDescLabel.text = LibraryStore.shared.playerStyle.subtitle
+        if isPad {
+            switch LibraryStore.shared.playerStyle {
+            case .modern:
+                playerDescLabel.text = L10n.t("Apple Music iPadOS sidebar + full-screen split player", "Barra lateral moderna de iPad + reproductor a pantalla completa")
+            case .ios13:
+                playerDescLabel.text = L10n.t("Bottom tab bar + right-side expanding iOS 13 player with Lyrics", "Barra inferior + reproductor iOS 13 con Letras en el lado derecho")
+            case .ios12:
+                playerDescLabel.text = L10n.t("Bottom tab bar + right-side expanding classic iOS 12 player", "Barra inferior + reproductor clásico iOS 12 en el lado derecho")
+            }
+        } else {
+            playerDescLabel.text = LibraryStore.shared.playerStyle.subtitle
+        }
 
         if AuthStore.shared.isSignedIn {
             signInButton.setTitle(L10n.t("Signed in to YouTube Music ✓", "Sesión iniciada en YouTube Music ✓"), for: .normal)
@@ -253,7 +265,7 @@ final class WelcomeSetupViewController: UIViewController {
     @objc private func handlePlayerChanged() {
         let styles: [PlayerStyleMode] = [.modern, .ios13, .ios12]
         LibraryStore.shared.playerStyle = styles[playerSegment.selectedSegmentIndex]
-        playerDescLabel.text = LibraryStore.shared.playerStyle.subtitle
+        applyThemeAndLocalization()
     }
 
     @objc private func handleSignIn() {

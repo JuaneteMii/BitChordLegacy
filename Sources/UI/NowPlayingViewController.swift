@@ -33,6 +33,9 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     private let legacyDimView = UIView()
     private let legacyCardView = UIView()
 
+    var forceCompactPhoneLayout: Bool = false
+    var onCustomDismiss: (() -> Void)?
+
     private var isLegacyPlayer: Bool {
         return LibraryStore.shared.legacyPlayerStyle
     }
@@ -42,6 +45,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     }
 
     private var usesCustomIOS12Card: Bool {
+        if forceCompactPhoneLayout { return false }
         if #available(iOS 13.0, *) {
             return false
         }
@@ -109,7 +113,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     }
 
     private var isPad: Bool {
-        return UIDevice.current.userInterfaceIdiom == .pad
+        return !forceCompactPhoneLayout && UIDevice.current.userInterfaceIdiom == .pad
     }
 
     override func viewDidLoad() {
@@ -1201,7 +1205,13 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
 
     // MARK: - Actions
 
-    @objc private func handleDismiss() { dismiss(animated: true) }
+    @objc private func handleDismiss() {
+        if let custom = onCustomDismiss {
+            custom()
+        } else {
+            dismiss(animated: true)
+        }
+    }
 
     @objc private func handlePlayPause() {
         animateBounce(playPauseButton, scale: 0.80)

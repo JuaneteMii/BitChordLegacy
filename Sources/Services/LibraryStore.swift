@@ -140,7 +140,12 @@ final class LibraryStore {
         didSet { save() }
     }
     var playerStyle: PlayerStyleMode = .modern {
-        didSet { save() }
+        didSet {
+            save()
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(name: .themeDidChange, object: nil)
+            }
+        }
     }
     var legacyPlayerStyle: Bool {
         get { return playerStyle == .ios13 }
