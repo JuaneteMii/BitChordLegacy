@@ -740,14 +740,8 @@ final class ClassicIOS12LyricsViewController: UIViewController {
         LyricsService.shared.fetchLyrics(for: track) { [weak self] result in
             DispatchQueue.main.async {
                 self?.spinner.stopAnimating()
-                if let res = result {
-                    if !res.lines.isEmpty {
-                        self?.textView.text = res.lines.map { $0.text }.joined(separator: "\n")
-                    } else if let plain = res.plainText, !plain.isEmpty {
-                        self?.textView.text = plain
-                    } else {
-                        self?.textView.text = L10n.t("No lyrics available for this song.", "No hay letras disponibles para esta canción.")
-                    }
+                if let res = result, !res.lines.isEmpty {
+                    self?.textView.text = res.lines.map { $0.text }.joined(separator: "\n")
                 } else {
                     self?.textView.text = L10n.t("No lyrics available for this song.", "No hay letras disponibles para esta canción.")
                 }
