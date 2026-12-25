@@ -13,6 +13,7 @@ final class ClassicIOS12PlayerViewController: UIViewController, UITableViewDataS
     private let cardContainer = UIView()
     private let scrollView = UIScrollView()
     private let contentView = UIView()
+    private let mainPageView = UIView()
 
     // Top page (main player)
     private let chevronButton = UIButton(type: .system)
@@ -75,7 +76,7 @@ final class ClassicIOS12PlayerViewController: UIViewController, UITableViewDataS
 
         if isCardOverlay {
             dimBackgroundView.translatesAutoresizingMaskIntoConstraints = false
-            dimBackgroundView.backgroundColor = UIColor(white: 0, alpha: 0.45)
+            dimBackgroundView.backgroundColor = UIColor(white: 0, alpha: 0.52)
             let dismissTap = UITapGestureRecognizer(target: self, action: #selector(handleDismiss))
             dimBackgroundView.addGestureRecognizer(dismissTap)
             view.addSubview(dimBackgroundView)
@@ -219,11 +220,11 @@ final class ClassicIOS12PlayerViewController: UIViewController, UITableViewDataS
             volumeView.heightAnchor.constraint(equalToConstant: 28)
         ])
 
-        // Bottom 3-icon bar (+/Download, AirPlay, •••) — always classic iOS 12 icons
+        // Bottom 3-icon bar (+ Add to Library, AirPlay, •••) — always classic iOS 12 icons
         leftActionButton.translatesAutoresizingMaskIntoConstraints = false
         leftActionButton.tintColor = Theme.accent
-        leftActionButton.setImage(IconFactory.image(.download, size: 24, color: Theme.accent, style: .classicIOS12), for: .normal)
-        leftActionButton.addTarget(self, action: #selector(handleDownloadTap), for: .touchUpInside)
+        leftActionButton.setImage(IconFactory.image(.plus, size: 22, color: Theme.accent, style: .classicIOS12), for: .normal)
+        leftActionButton.addTarget(self, action: #selector(handleAddToLibraryTap), for: .touchUpInside)
 
         airplayContainer.translatesAutoresizingMaskIntoConstraints = false
         setupAirPlayButton()
@@ -265,31 +266,57 @@ final class ClassicIOS12PlayerViewController: UIViewController, UITableViewDataS
         queueTableView.delegate = self
         queueTableView.tableFooterView = UIView()
 
-        let subviews: [UIView] = [
+        mainPageView.translatesAutoresizingMaskIntoConstraints = false
+        mainPageView.backgroundColor = .clear
+        contentView.addSubview(mainPageView)
+
+        let pageSubviews: [UIView] = [
             chevronButton, artworkShadowView, progressSlider, elapsedLabel, remainingLabel,
-            titleLabel, subtitleLabel, transportStack, loadingSpinner, volumeContainer, bottomBar,
+            titleLabel, subtitleLabel, transportStack, loadingSpinner, volumeContainer, bottomBar
+        ]
+        pageSubviews.forEach { mainPageView.addSubview($0) }
+
+        let belowFoldSubviews: [UIView] = [
             dividerView, pillStack, upNextHeaderLabel, queueTableView
         ]
-        subviews.forEach { contentView.addSubview($0) }
+        belowFoldSubviews.forEach { contentView.addSubview($0) }
 
-        let artSide = min(UIScreen.main.bounds.width - 56, 320)
+        let screenBounds = UIScreen.main.bounds
+        let artSide = min(screenBounds.width - 56, max(220, screenBounds.height * 0.40))
         let qHeight = queueTableView.heightAnchor.constraint(equalToConstant: 200)
         queueHeightConstraint = qHeight
 
-        NSLayoutConstraint.activate([
-            chevronButton.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 10),
-            chevronButton.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
-            chevronButton.widthAnchor.constraint(equalToConstant: 44),
-            chevronButton.heightAnchor.constraint(equalToConstant: 28),
+        let spacer1 = UILayoutGuide()
+        let spacer2 = UILayoutGuide()
+        let spacer3 = UILayoutGuide()
+        let spacer4 = UILayoutGuide()
+        [spacer1, spacer2, spacer3, spacer4].forEach { mainPageView.addLayoutGuide($0) }
 
-            artworkShadowView.topAnchor.constraint(equalTo: chevronButton.bottomAnchor, constant: 12),
-            artworkShadowView.centerXAnchor.constraint(equalTo: contentView.centerXAnchor),
+        let bottomInset: CGFloat = screenBounds.height >= 800 ? 28 : 16
+
+        NSLayoutConstraint.activate([
+            // Main player page occupies EXACTLY 100% of the visible card viewport on every screen size
+            mainPageView.topAnchor.constraint(equalTo: contentView.topAnchor),
+            mainPageView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
+            mainPageView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
+            mainPageView.heightAnchor.constraint(equalTo: scrollView.frameLayoutGuide.heightAnchor),
+
+            chevronButton.topAnchor.constraint(equalTo: mainPageView.topAnchor, constant: 8),
+            chevronButton.centerXAnchor.constraint(equalTo: mainPageView.centerXAnchor),
+            chevronButton.widthAnchor.constraint(equalToConstant: 44),
+            chevronButton.heightAnchor.constraint(equalToConstant: 24),
+
+            artworkShadowView.topAnchor.constraint(equalTo: chevronButton.bottomAnchor, constant: 8),
+            artworkShadowView.centerXAnchor.constraint(equalTo: mainPageView.centerXAnchor),
             artworkShadowView.widthAnchor.constraint(equalToConstant: artSide),
             artworkShadowView.heightAnchor.constraint(equalToConstant: artSide),
 
-            progressSlider.topAnchor.constraint(equalTo: artworkShadowView.bottomAnchor, constant: 22),
-            progressSlider.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 28),
-            progressSlider.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -28),
+            spacer1.topAnchor.constraint(equalTo: artworkShadowView.bottomAnchor),
+            spacer1.bottomAnchor.constraint(equalTo: progressSlider.topAnchor),
+            spacer1.heightAnchor.constraint(greaterThanOrEqualToConstant: 10),
+
+            progressSlider.leadingAnchor.constraint(equalTo: mainPageView.leadingAnchor, constant: 28),
+            progressSlider.trailingAnchor.constraint(equalTo: mainPageView.trailingAnchor, constant: -28),
 
             elapsedLabel.topAnchor.constraint(equalTo: progressSlider.bottomAnchor, constant: 2),
             elapsedLabel.leadingAnchor.constraint(equalTo: progressSlider.leadingAnchor),
@@ -297,38 +324,48 @@ final class ClassicIOS12PlayerViewController: UIViewController, UITableViewDataS
             remainingLabel.topAnchor.constraint(equalTo: progressSlider.bottomAnchor, constant: 2),
             remainingLabel.trailingAnchor.constraint(equalTo: progressSlider.trailingAnchor),
 
-            titleLabel.topAnchor.constraint(equalTo: elapsedLabel.bottomAnchor, constant: 16),
-            titleLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 24),
-            titleLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -24),
+            spacer2.topAnchor.constraint(equalTo: elapsedLabel.bottomAnchor),
+            spacer2.bottomAnchor.constraint(equalTo: titleLabel.topAnchor),
+            spacer2.heightAnchor.constraint(equalTo: spacer1.heightAnchor, multiplier: 0.75),
 
-            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 4),
-            subtitleLabel.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 24),
-            subtitleLabel.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -24),
+            titleLabel.leadingAnchor.constraint(equalTo: mainPageView.leadingAnchor, constant: 24),
+            titleLabel.trailingAnchor.constraint(equalTo: mainPageView.trailingAnchor, constant: -24),
 
-            transportStack.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor, constant: 28),
-            transportStack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 54),
-            transportStack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -54),
-            transportStack.heightAnchor.constraint(equalToConstant: 56),
+            subtitleLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 3),
+            subtitleLabel.leadingAnchor.constraint(equalTo: mainPageView.leadingAnchor, constant: 24),
+            subtitleLabel.trailingAnchor.constraint(equalTo: mainPageView.trailingAnchor, constant: -24),
+
+            spacer3.topAnchor.constraint(equalTo: subtitleLabel.bottomAnchor),
+            spacer3.bottomAnchor.constraint(equalTo: transportStack.topAnchor),
+            spacer3.heightAnchor.constraint(equalTo: spacer1.heightAnchor, multiplier: 1.1),
+
+            transportStack.leadingAnchor.constraint(equalTo: mainPageView.leadingAnchor, constant: 54),
+            transportStack.trailingAnchor.constraint(equalTo: mainPageView.trailingAnchor, constant: -54),
+            transportStack.heightAnchor.constraint(equalToConstant: 52),
 
             prevButton.widthAnchor.constraint(equalToConstant: 48),
             prevButton.heightAnchor.constraint(equalToConstant: 48),
-            playPauseButton.widthAnchor.constraint(equalToConstant: 56),
-            playPauseButton.heightAnchor.constraint(equalToConstant: 56),
+            playPauseButton.widthAnchor.constraint(equalToConstant: 54),
+            playPauseButton.heightAnchor.constraint(equalToConstant: 54),
             nextButton.widthAnchor.constraint(equalToConstant: 48),
             nextButton.heightAnchor.constraint(equalToConstant: 48),
 
             loadingSpinner.centerXAnchor.constraint(equalTo: playPauseButton.centerXAnchor),
             loadingSpinner.centerYAnchor.constraint(equalTo: playPauseButton.centerYAnchor),
 
-            volumeContainer.topAnchor.constraint(equalTo: transportStack.bottomAnchor, constant: 24),
-            volumeContainer.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 28),
-            volumeContainer.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -28),
-            volumeContainer.heightAnchor.constraint(equalToConstant: LibraryStore.shared.hideVolumeBar ? 0 : 32),
+            spacer4.topAnchor.constraint(equalTo: transportStack.bottomAnchor),
+            spacer4.bottomAnchor.constraint(equalTo: volumeContainer.topAnchor),
+            spacer4.heightAnchor.constraint(equalTo: spacer1.heightAnchor, multiplier: 1.0),
 
-            bottomBar.topAnchor.constraint(equalTo: volumeContainer.bottomAnchor, constant: 18),
-            bottomBar.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 34),
-            bottomBar.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -34),
+            volumeContainer.leadingAnchor.constraint(equalTo: mainPageView.leadingAnchor, constant: 28),
+            volumeContainer.trailingAnchor.constraint(equalTo: mainPageView.trailingAnchor, constant: -28),
+            volumeContainer.heightAnchor.constraint(equalToConstant: LibraryStore.shared.hideVolumeBar ? 0 : 30),
+
+            bottomBar.topAnchor.constraint(equalTo: volumeContainer.bottomAnchor, constant: 12),
+            bottomBar.leadingAnchor.constraint(equalTo: mainPageView.leadingAnchor, constant: 34),
+            bottomBar.trailingAnchor.constraint(equalTo: mainPageView.trailingAnchor, constant: -34),
             bottomBar.heightAnchor.constraint(equalToConstant: 36),
+            bottomBar.bottomAnchor.constraint(equalTo: mainPageView.bottomAnchor, constant: -bottomInset),
 
             leftActionButton.widthAnchor.constraint(equalToConstant: 36),
             leftActionButton.heightAnchor.constraint(equalToConstant: 36),
@@ -337,8 +374,8 @@ final class ClassicIOS12PlayerViewController: UIViewController, UITableViewDataS
             moreButton.widthAnchor.constraint(equalToConstant: 36),
             moreButton.heightAnchor.constraint(equalToConstant: 36),
 
-            // Below the fold
-            dividerView.topAnchor.constraint(equalTo: bottomBar.bottomAnchor, constant: 28),
+            // Strictly below the fold (only visible when scrolling down!)
+            dividerView.topAnchor.constraint(equalTo: mainPageView.bottomAnchor),
             dividerView.leadingAnchor.constraint(equalTo: contentView.leadingAnchor),
             dividerView.trailingAnchor.constraint(equalTo: contentView.trailingAnchor),
             dividerView.heightAnchor.constraint(equalToConstant: 0.5),
@@ -484,9 +521,9 @@ final class ClassicIOS12PlayerViewController: UIViewController, UITableViewDataS
             self.artworkShadowView.transform = targetTransform
         })
 
-        // Download / Downloaded icon on bottom-left
-        let isDownloaded = LibraryStore.shared.localFileURL(for: track.id) != nil
-        let leftIcon: IconFactory.Name = isDownloaded ? .checkmark : .download
+        // Add to Library (+ / ✓) icon on bottom-left (classic Apple Music iOS 12)
+        let inLibrary = LibraryStore.shared.isFavorite(track)
+        let leftIcon: IconFactory.Name = inLibrary ? .checkmark : .plus
         leftActionButton.setImage(IconFactory.image(leftIcon, size: 22, color: Theme.accent, style: .classicIOS12), for: .normal)
 
         updatePillStyles()
@@ -536,6 +573,12 @@ final class ClassicIOS12PlayerViewController: UIViewController, UITableViewDataS
         isScrubbing = false
         let pm = AudioPlayerManager.shared
         pm.seek(to: TimeInterval(progressSlider.value) * pm.duration)
+    }
+
+    @objc private func handleAddToLibraryTap() {
+        guard let track = AudioPlayerManager.shared.currentTrack else { return }
+        LibraryStore.shared.toggleFavorite(track)
+        refreshState()
     }
 
     @objc private func handleDownloadTap() {

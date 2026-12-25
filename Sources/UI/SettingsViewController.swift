@@ -159,7 +159,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
             case 1:
                 cell.imageView?.image = makeCategoryBadge(icon: .lyrics, color: Theme.accent)
                 cell.textLabel?.text = L10n.t("Player & Lyrics", "Reproductor y letras")
-                cell.detailTextLabel?.text = LibraryStore.shared.playerStyle.shortName
+                cell.detailTextLabel?.text = UIDevice.current.userInterfaceIdiom == .pad ? nil : LibraryStore.shared.playerStyle.shortName
             case 2:
                 cell.imageView?.image = makeCategoryBadge(icon: .play, color: UIColor(red: 1.0, green: 0.58, blue: 0.0, alpha: 1.0))
                 cell.textLabel?.text = L10n.t("Playback & Queue", "Reproducción y cola")
@@ -206,7 +206,7 @@ final class SettingsViewController: UIViewController, UITableViewDataSource, UIT
         cell.detailTextLabel?.textColor = Theme.textSecondary
         if indexPath.row == 0 {
             cell.textLabel?.text = "BitChord Legacy"
-            cell.detailTextLabel?.text = "v2.7.0 (iOS 12+)"
+            cell.detailTextLabel?.text = "v2.7.1 (iOS 12+)"
         } else {
             cell.textLabel?.text = L10n.t("System Version", "Versión del sistema")
             cell.detailTextLabel?.text = "iOS \(UIDevice.current.systemVersion)"
@@ -442,10 +442,13 @@ final class PlayerSettingsViewController: UIViewController, UITableViewDataSourc
         ])
     }
 
-    func numberOfSections(in tableView: UITableView) -> Int { return 3 }
+    private var isPad: Bool { return UIDevice.current.userInterfaceIdiom == .pad }
+
+    func numberOfSections(in tableView: UITableView) -> Int { return isPad ? 2 : 3 }
 
     func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        switch section {
+        let logical = isPad ? (section + 1) : section
+        switch logical {
         case 0: return L10n.t("Player Style", "Estilo del reproductor")
         case 1: return L10n.t("Now Playing", "Reproductor")
         default: return L10n.t("Lyrics", "Letras")
@@ -453,7 +456,8 @@ final class PlayerSettingsViewController: UIViewController, UITableViewDataSourc
     }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        switch section {
+        let logical = isPad ? (section + 1) : section
+        switch logical {
         case 0: return PlayerStyleMode.allCases.count
         case 1: return 2
         default: return 2
@@ -461,7 +465,8 @@ final class PlayerSettingsViewController: UIViewController, UITableViewDataSourc
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        if indexPath.section == 0 {
+        let logical = isPad ? (indexPath.section + 1) : indexPath.section
+        if logical == 0 {
             let style = PlayerStyleMode.allCases[indexPath.row]
             let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "PlayerStyleCell")
             cell.backgroundColor = Theme.surface
@@ -484,7 +489,7 @@ final class PlayerSettingsViewController: UIViewController, UITableViewDataSourc
         let toggle = UISwitch()
         toggle.onTintColor = Theme.accent
 
-        if indexPath.section == 1 {
+        if logical == 1 {
             if indexPath.row == 0 {
                 cell.textLabel?.text = L10n.t("Show Technical Details", "Mostrar datos técnicos")
                 cell.detailTextLabel?.text = L10n.t("Codec & bitrate badge in the player", "Códec y tasa de bits en el reproductor")
@@ -515,7 +520,8 @@ final class PlayerSettingsViewController: UIViewController, UITableViewDataSourc
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
-        if indexPath.section == 0 {
+        let logical = isPad ? (indexPath.section + 1) : indexPath.section
+        if logical == 0 {
             LibraryStore.shared.playerStyle = PlayerStyleMode.allCases[indexPath.row]
             tableView.reloadSections(IndexSet(integer: 0), with: .none)
         }

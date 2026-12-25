@@ -80,6 +80,7 @@ enum Theme {
             case .system: style = .unspecified
             }
             for win in UIApplication.shared.windows {
+                win.backgroundColor = .black
                 win.overrideUserInterfaceStyle = style
             }
         }

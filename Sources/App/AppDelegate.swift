@@ -11,7 +11,7 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         Theme.applyGlobalAppearance()
 
         let win = UIWindow(frame: UIScreen.main.bounds)
-        win.backgroundColor = Theme.background
+        win.backgroundColor = .black
         if UIDevice.current.userInterfaceIdiom == .pad {
             win.rootViewController = IPadRootViewController()
         } else {

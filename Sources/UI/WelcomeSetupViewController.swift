@@ -115,18 +115,20 @@ final class WelcomeSetupViewController: UIViewController {
         iconsSegment.addTarget(self, action: #selector(handleIconsChanged), for: .valueChanged)
         contentStack.addArrangedSubview(iconsSegment)
 
-        // Player Style
-        configureHeader(playerHeader)
-        contentStack.addArrangedSubview(playerHeader)
-        playerSegment.insertSegment(withTitle: "iOS 14+", at: 0, animated: false)
-        playerSegment.insertSegment(withTitle: "iOS 13", at: 1, animated: false)
-        playerSegment.insertSegment(withTitle: "iOS 12", at: 2, animated: false)
-        playerSegment.addTarget(self, action: #selector(handlePlayerChanged), for: .valueChanged)
-        contentStack.addArrangedSubview(playerSegment)
+        // Player Style (iPhone only — iPad uses its dedicated split-screen player)
+        if UIDevice.current.userInterfaceIdiom != .pad {
+            configureHeader(playerHeader)
+            contentStack.addArrangedSubview(playerHeader)
+            playerSegment.insertSegment(withTitle: "iOS 14+", at: 0, animated: false)
+            playerSegment.insertSegment(withTitle: "iOS 13", at: 1, animated: false)
+            playerSegment.insertSegment(withTitle: "iOS 12", at: 2, animated: false)
+            playerSegment.addTarget(self, action: #selector(handlePlayerChanged), for: .valueChanged)
+            contentStack.addArrangedSubview(playerSegment)
 
-        playerDescLabel.font = UIFont.systemFont(ofSize: 12, weight: .regular)
-        playerDescLabel.numberOfLines = 2
-        contentStack.addArrangedSubview(playerDescLabel)
+            playerDescLabel.font = UIFont.systemFont(ofSize: 12, weight: .regular)
+            playerDescLabel.numberOfLines = 2
+            contentStack.addArrangedSubview(playerDescLabel)
+        }
 
         // Bottom fixed buttons
         signInButton.translatesAutoresizingMaskIntoConstraints = false
