@@ -601,10 +601,13 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
             return cell
         }
 
-        let title = (indexPath.row < ytPlaylists.count)
-            ? ytPlaylists[indexPath.row].title
-            : LibraryStore.shared.playlists[indexPath.row - ytPlaylists.count].name
-        cell.configure(title: title, icon: .musicNote, selected: false, accentTitle: false)
+        if indexPath.row < ytPlaylists.count {
+            let col = ytPlaylists[indexPath.row]
+            cell.configurePlaylist(title: col.title, artworkURL: col.artworkURL)
+        } else {
+            let pl = LibraryStore.shared.playlists[indexPath.row - ytPlaylists.count]
+            cell.configurePlaylist(title: pl.name, artworkURL: pl.tracks.first?.artworkURL)
+        }
         return cell
     }
 
@@ -672,6 +675,9 @@ private final class IPadSidebarCell: UITableViewCell {
     private let pillBg = UIView()
     private let iconView = UIImageView()
     private let titleLbl = UILabel()
+    private var imageTask: URLSessionDataTask?
+    private var iconWidthConstraint: NSLayoutConstraint?
+    private var iconHeightConstraint: NSLayoutConstraint?
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
         super.init(style: style, reuseIdentifier: reuseIdentifier)
@@ -692,6 +698,11 @@ private final class IPadSidebarCell: UITableViewCell {
         pillBg.addSubview(iconView)
         pillBg.addSubview(titleLbl)
 
+        let iw = iconView.widthAnchor.constraint(equalToConstant: 24)
+        let ih = iconView.heightAnchor.constraint(equalToConstant: 22)
+        iconWidthConstraint = iw
+        iconHeightConstraint = ih
+
         NSLayoutConstraint.activate([
             pillBg.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 2),
             pillBg.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -2),
@@ -700,8 +711,8 @@ private final class IPadSidebarCell: UITableViewCell {
 
             iconView.leadingAnchor.constraint(equalTo: pillBg.leadingAnchor, constant: 14),
             iconView.centerYAnchor.constraint(equalTo: pillBg.centerYAnchor),
-            iconView.widthAnchor.constraint(equalToConstant: 24),
-            iconView.heightAnchor.constraint(equalToConstant: 22),
+            iw,
+            ih,
 
             titleLbl.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 12),
             titleLbl.trailingAnchor.constraint(equalTo: pillBg.trailingAnchor, constant: -12),
@@ -711,7 +722,20 @@ private final class IPadSidebarCell: UITableViewCell {
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        imageTask?.cancel()
+        imageTask = nil
+    }
+
     func configure(title: String, icon: IconFactory.Name, selected: Bool, accentTitle: Bool) {
+        imageTask?.cancel()
+        imageTask = nil
+        iconWidthConstraint?.constant = 24
+        iconHeightConstraint?.constant = 22
+        iconView.contentMode = .scaleAspectFit
+        iconView.layer.cornerRadius = 0
+        iconView.layer.masksToBounds = false
         let tint: UIColor = selected ? .white : Theme.accent
         iconView.image = IconFactory.image(icon, size: 18, color: tint)
         iconView.tintColor = tint
@@ -719,5 +743,27 @@ private final class IPadSidebarCell: UITableViewCell {
         titleLbl.font = UIFont.systemFont(ofSize: 16, weight: selected ? .semibold : .regular)
         titleLbl.textColor = selected ? .white : (accentTitle ? Theme.accent : Theme.textPrimary)
         pillBg.backgroundColor = selected ? Theme.accent : .clear
+    }
+
+    func configurePlaylist(title: String, artworkURL: URL?) {
+        imageTask?.cancel()
+        imageTask = nil
+        iconWidthConstraint?.constant = 26
+        iconHeightConstraint?.constant = 26
+        iconView.contentMode = .scaleAspectFill
+        iconView.layer.cornerRadius = 5
+        iconView.layer.masksToBounds = true
+        iconView.image = IconFactory.artworkPlaceholder
+        if let url = artworkURL {
+            imageTask = ImageLoader.shared.load(url) { [weak self] img in
+                if let img = img {
+                    self?.iconView.image = img
+                }
+            }
+        }
+        titleLbl.text = title
+        titleLbl.font = UIFont.systemFont(ofSize: 15, weight: .regular)
+        titleLbl.textColor = Theme.textPrimary
+        pillBg.backgroundColor = .clear
     }
 }
