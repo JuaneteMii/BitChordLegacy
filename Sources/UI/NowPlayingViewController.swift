@@ -1345,9 +1345,13 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         let pm = AudioPlayerManager.shared
         let realIdx = queueDisplayStartIndex + indexPath.row
         let track = pm.queue[realIdx]
-        cell.configure(with: track, isActive: realIdx == pm.currentIndex) { [weak self] in
+        let isActive = (realIdx == pm.currentIndex)
+        cell.configure(with: track, isActive: isActive) { [weak self] in
             guard let self = self else { return }
             TrackMenuHelper.presentMenu(for: track, from: self)
+        }
+        if !isUsingLegacyChrome {
+            cell.applyOnDarkBackdrop(isActive: isActive)
         }
         return cell
     }

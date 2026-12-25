@@ -27,6 +27,17 @@ final class TrackTableViewCell: UITableViewCell {
         imageTask = nil
         artworkView.image = IconFactory.artworkPlaceholder
         onMoreTap = nil
+        titleLabel.textColor = Theme.textPrimary
+        subtitleLabel.textColor = Theme.textSecondary
+        durationLabel.textColor = Theme.textTertiary
+        moreButton.tintColor = Theme.textSecondary
+    }
+
+    func applyOnDarkBackdrop(isActive: Bool) {
+        titleLabel.textColor = isActive ? Theme.accent : .white
+        subtitleLabel.textColor = UIColor(white: 1.0, alpha: 0.70)
+        durationLabel.textColor = UIColor(white: 1.0, alpha: 0.55)
+        moreButton.tintColor = UIColor(white: 1.0, alpha: 0.70)
     }
 
     private func setupUI() {

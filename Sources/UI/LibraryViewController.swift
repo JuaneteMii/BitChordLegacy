@@ -58,13 +58,17 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     private var recentItems: [RecentItem] {
         var items: [RecentItem] = []
         var seenIDs = Set<String>()
-        for alb in accountLibrary.albums.prefix(6) {
+        // Only actual library items (albums, playlists, favorites, downloads) — never playback history
+        for alb in accountLibrary.albums.prefix(8) {
             if seenIDs.insert("c:\(alb.id)").inserted { items.append(.collection(alb)) }
         }
-        for pl in accountLibrary.playlists.prefix(6) {
+        for pl in accountLibrary.playlists.prefix(8) {
             if seenIDs.insert("c:\(pl.id)").inserted { items.append(.collection(pl)) }
         }
-        for tr in LibraryStore.shared.recentlyPlayed.prefix(12) {
+        for dl in LibraryStore.shared.downloads.prefix(8) {
+            if seenIDs.insert("t:\(dl.track.id)").inserted { items.append(.track(dl.track)) }
+        }
+        for tr in LibraryStore.shared.favorites.prefix(8) {
             if seenIDs.insert("t:\(tr.id)").inserted { items.append(.track(tr)) }
         }
         for tr in accountLibrary.likedSongs.prefix(8) {

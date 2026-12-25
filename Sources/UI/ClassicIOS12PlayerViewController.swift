@@ -298,7 +298,7 @@ final class ClassicIOS12PlayerViewController: UIViewController, UITableViewDataS
         let spacer4 = UILayoutGuide()
         [spacer1, spacer2, spacer3, spacer4].forEach { mainPageView.addLayoutGuide($0) }
 
-        let bottomInset: CGFloat = screenBounds.height >= 800 ? 28 : 16
+        let bottomInset: CGFloat = screenBounds.height >= 800 ? 34 : 24
 
         NSLayoutConstraint.activate([
             // Main player page occupies EXACTLY 100% of the visible card viewport on every screen size
@@ -371,7 +371,7 @@ final class ClassicIOS12PlayerViewController: UIViewController, UITableViewDataS
             bottomBar.leadingAnchor.constraint(equalTo: mainPageView.leadingAnchor, constant: 34),
             bottomBar.trailingAnchor.constraint(equalTo: mainPageView.trailingAnchor, constant: -34),
             bottomBar.heightAnchor.constraint(equalToConstant: 36),
-            bottomBar.bottomAnchor.constraint(equalTo: mainPageView.bottomAnchor, constant: -bottomInset),
+            bottomBar.bottomAnchor.constraint(equalTo: mainPageView.safeAreaLayoutGuide.bottomAnchor, constant: -bottomInset),
 
             leftActionButton.widthAnchor.constraint(equalToConstant: 36),
             leftActionButton.heightAnchor.constraint(equalToConstant: 36),

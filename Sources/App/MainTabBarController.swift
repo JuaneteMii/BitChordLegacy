@@ -66,10 +66,10 @@ final class MainTabBarController: UITabBarController {
         let libraryIconSize: CGFloat
         if LibraryStore.shared.classicIOS12Icons {
             iconSize = 25
-            libraryIconSize = 25
+            libraryIconSize = 26
         } else if #available(iOS 13.0, *) {
             iconSize = 20
-            libraryIconSize = 24
+            libraryIconSize = 26
         } else {
             iconSize = 27
             libraryIconSize = 27

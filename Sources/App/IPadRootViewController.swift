@@ -1,21 +1,27 @@
 import UIKit
 
 /// Dual-mode Apple Music iPad root container (100% UIKit, iOS 12.0–18+):
-/// - **Modern (iPadOS 14+):** Apple Music left sidebar (rounded red active pills, Library & Playlists sections) + right content + full-width bottom MiniPlayer + full-screen split Now Playing.
-/// - **Classic (iOS 12 / iOS 13):** Full-width content + unified bottom bar (horizontal 5 tabs on left, docked MiniPlayer on bottom-right) + right-side expanding Now Playing sheet (iOS 12 classic or iOS 13 with Lyrics).
+/// - **Modern (iPadOS 14+):**
+///   - Landscape: Pinned Apple Music left sidebar (276pt) + content + bottom MiniPlayer + full-screen split Now Playing.
+///   - Portrait: Full-width content with red `< BitChord` top-left button that slides the sidebar over the left side.
+/// - **Classic (iOS 12 / iOS 13):**
+///   - Unified bottom bar (5 horizontal tabs on left — icon+title in Landscape, symmetric centered icons in Portrait — + docked MiniPlayer on bottom-right) + right-side expanding Now Playing sheet.
 final class IPadRootViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
-    // Modern iPadOS Sidebar
+    // Modern iPadOS Sidebar (+ Portrait slide-over dim overlay)
+    private let sidebarDimView = UIView()
     private let sidebarView = UIView()
     private let sidebarTitleLabel = UILabel()
     private let sidebarTableView = UITableView(frame: .zero, style: .grouped)
     private let dividerView = UIView()
-    private var sidebarWidthConstraint: NSLayoutConstraint?
+    private var sidebarLeadingConstraint: NSLayoutConstraint?
+    private var contentLeadingConstraint: NSLayoutConstraint?
+    private var isPortraitSidebarOpen: Bool = false
 
     // Content area
     private let contentContainer = UIView()
     private var contentBottomConstraint: NSLayoutConstraint?
 
-    // Modern bottom MiniPlayer (full width of right pane)
+    // Modern bottom MiniPlayer (full width of content pane)
     private let modernMiniPlayer = MiniPlayerBar()
 
     // Classic iOS 12/13 unified bottom bar (tabs on left + docked MiniPlayer on bottom-right)
@@ -25,6 +31,7 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
     private var classicTabButtons: [UIButton] = []
     private let classicVerticalDivider = UIView()
     private let classicMiniPlayer = MiniPlayerBar()
+    private var classicMiniPlayerWidthConstraint: NSLayoutConstraint?
 
     // Classic iOS 12/13 Right-Side Expanding Player Sheet
     private let sideSheetDimView = UIView()
@@ -35,9 +42,14 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
     private var navControllers: [UINavigationController] = []
     private var activeTabIndex: Int = 1
     private var ytPlaylists: [MusicCollection] = []
+    private var lastKnownPortrait: Bool?
 
     private var isClassicLayout: Bool {
         return LibraryStore.shared.playerStyle != .modern
+    }
+
+    private var isPortrait: Bool {
+        return view.bounds.height > view.bounds.width
     }
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
@@ -63,6 +75,18 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
         loadSidebarPlaylists()
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let portrait = isPortrait
+        if lastKnownPortrait != portrait {
+            lastKnownPortrait = portrait
+            if !portrait {
+                isPortraitSidebarOpen = false
+            }
+            applyThemeAndLayout()
+        }
+    }
+
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         if !LibraryStore.shared.hasCompletedOnboarding && presentedViewController == nil {
@@ -77,7 +101,25 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
     }
 
     private func setupLayout() {
-        // 1. Modern Left Sidebar
+        // 1. Main Content Container
+        contentContainer.translatesAutoresizingMaskIntoConstraints = false
+
+        // 2. Modern MiniPlayer (docked at bottom of content pane)
+        modernMiniPlayer.translatesAutoresizingMaskIntoConstraints = false
+        modernMiniPlayer.onTap = { [weak self] in
+            let nowPlaying = NowPlayingViewController()
+            nowPlaying.modalPresentationStyle = .fullScreen
+            self?.present(nowPlaying, animated: true)
+        }
+
+        // 3. Modern Left Sidebar + Portrait dim backdrop
+        sidebarDimView.translatesAutoresizingMaskIntoConstraints = false
+        sidebarDimView.backgroundColor = UIColor(white: 0, alpha: 0.42)
+        sidebarDimView.alpha = 0
+        sidebarDimView.isHidden = true
+        let sbDimTap = UITapGestureRecognizer(target: self, action: #selector(closePortraitSidebar))
+        sidebarDimView.addGestureRecognizer(sbDimTap)
+
         sidebarView.translatesAutoresizingMaskIntoConstraints = false
         sidebarView.clipsToBounds = true
 
@@ -92,22 +134,13 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
         sidebarTableView.delegate = self
         sidebarTableView.showsVerticalScrollIndicator = false
         sidebarTableView.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: 24, right: 0)
+        sidebarTableView.register(IPadSidebarCell.self, forCellReuseIdentifier: IPadSidebarCell.reuseId)
 
         dividerView.translatesAutoresizingMaskIntoConstraints = false
 
         sidebarView.addSubview(sidebarTitleLabel)
         sidebarView.addSubview(sidebarTableView)
-
-        // 2. Main Content Container
-        contentContainer.translatesAutoresizingMaskIntoConstraints = false
-
-        // 3. Modern MiniPlayer (docked at bottom of right content pane)
-        modernMiniPlayer.translatesAutoresizingMaskIntoConstraints = false
-        modernMiniPlayer.onTap = { [weak self] in
-            let nowPlaying = NowPlayingViewController()
-            nowPlaying.modalPresentationStyle = .fullScreen
-            self?.present(nowPlaying, animated: true)
-        }
+        sidebarView.addSubview(dividerView)
 
         // 4. Classic iOS 12/13 Unified Bottom Bar (Tabs left + MiniPlayer right)
         classicBottomBar.translatesAutoresizingMaskIntoConstraints = false
@@ -123,8 +156,6 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
             let btn = UIButton(type: .system)
             btn.tag = i
             btn.titleLabel?.font = UIFont.systemFont(ofSize: 13, weight: .medium)
-            btn.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: 0)
-            btn.imageEdgeInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 4)
             btn.addTarget(self, action: #selector(handleClassicTabTap(_:)), for: .touchUpInside)
             classicTabButtons.append(btn)
             classicTabStack.addArrangedSubview(btn)
@@ -155,43 +186,29 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
         sideSheetContainer.layer.shadowRadius = 22
         sideSheetContainer.layer.shadowOffset = CGSize(width: -6, height: 0)
 
-        view.addSubview(sidebarView)
-        view.addSubview(dividerView)
+        // Z-order: content & modernMiniPlayer -> classicBottomBar -> sidebarDimView -> sidebarView -> sideSheetDimView -> sideSheetContainer
         view.addSubview(contentContainer)
         view.addSubview(modernMiniPlayer)
         view.addSubview(classicBottomBar)
+        view.addSubview(sidebarDimView)
+        view.addSubview(sidebarView)
         view.addSubview(sideSheetDimView)
         view.addSubview(sideSheetContainer)
 
         let safe = view.safeAreaLayoutGuide
-        let sbWidth = sidebarView.widthAnchor.constraint(equalToConstant: 276)
-        sidebarWidthConstraint = sbWidth
+        let sbLeading = sidebarView.leadingAnchor.constraint(equalTo: view.leadingAnchor)
+        sidebarLeadingConstraint = sbLeading
+        let cLeading = contentContainer.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 276)
+        contentLeadingConstraint = cLeading
         let cBottom = contentContainer.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         contentBottomConstraint = cBottom
+        let cMiniWidth = classicMiniPlayer.widthAnchor.constraint(equalToConstant: 380)
+        classicMiniPlayerWidthConstraint = cMiniWidth
 
         NSLayoutConstraint.activate([
-            sidebarView.topAnchor.constraint(equalTo: view.topAnchor),
-            sidebarView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            sidebarView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            sbWidth,
-
-            sidebarTitleLabel.topAnchor.constraint(equalTo: safe.topAnchor, constant: 18),
-            sidebarTitleLabel.leadingAnchor.constraint(equalTo: sidebarView.leadingAnchor, constant: 20),
-            sidebarTitleLabel.trailingAnchor.constraint(equalTo: sidebarView.trailingAnchor, constant: -16),
-
-            sidebarTableView.topAnchor.constraint(equalTo: sidebarTitleLabel.bottomAnchor, constant: 8),
-            sidebarTableView.leadingAnchor.constraint(equalTo: sidebarView.leadingAnchor),
-            sidebarTableView.trailingAnchor.constraint(equalTo: sidebarView.trailingAnchor),
-            sidebarTableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-
-            dividerView.topAnchor.constraint(equalTo: view.topAnchor),
-            dividerView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            dividerView.leadingAnchor.constraint(equalTo: sidebarView.trailingAnchor),
-            dividerView.widthAnchor.constraint(equalToConstant: 0.5),
-
             contentContainer.topAnchor.constraint(equalTo: view.topAnchor),
             cBottom,
-            contentContainer.leadingAnchor.constraint(equalTo: dividerView.trailingAnchor),
+            cLeading,
             contentContainer.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
             // Modern MiniPlayer
@@ -199,6 +216,32 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
             modernMiniPlayer.trailingAnchor.constraint(equalTo: contentContainer.trailingAnchor),
             modernMiniPlayer.bottomAnchor.constraint(equalTo: view.bottomAnchor),
             modernMiniPlayer.heightAnchor.constraint(equalToConstant: 64),
+
+            // Sidebar dim backdrop (for Portrait slide-over)
+            sidebarDimView.topAnchor.constraint(equalTo: view.topAnchor),
+            sidebarDimView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            sidebarDimView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            sidebarDimView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+
+            // Sidebar
+            sidebarView.topAnchor.constraint(equalTo: view.topAnchor),
+            sidebarView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            sbLeading,
+            sidebarView.widthAnchor.constraint(equalToConstant: 276),
+
+            sidebarTitleLabel.topAnchor.constraint(equalTo: safe.topAnchor, constant: 18),
+            sidebarTitleLabel.leadingAnchor.constraint(equalTo: sidebarView.leadingAnchor, constant: 24),
+            sidebarTitleLabel.trailingAnchor.constraint(equalTo: sidebarView.trailingAnchor, constant: -16),
+
+            sidebarTableView.topAnchor.constraint(equalTo: sidebarTitleLabel.bottomAnchor, constant: 8),
+            sidebarTableView.leadingAnchor.constraint(equalTo: sidebarView.leadingAnchor),
+            sidebarTableView.trailingAnchor.constraint(equalTo: sidebarView.trailingAnchor),
+            sidebarTableView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            dividerView.topAnchor.constraint(equalTo: sidebarView.topAnchor),
+            dividerView.bottomAnchor.constraint(equalTo: sidebarView.bottomAnchor),
+            dividerView.trailingAnchor.constraint(equalTo: sidebarView.trailingAnchor),
+            dividerView.widthAnchor.constraint(equalToConstant: 0.5),
 
             // Classic Bottom Bar (tabs left + miniplayer right)
             classicBottomBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -214,15 +257,15 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
             classicMiniPlayer.trailingAnchor.constraint(equalTo: classicBottomBar.trailingAnchor),
             classicMiniPlayer.topAnchor.constraint(equalTo: classicTopHairline.bottomAnchor),
             classicMiniPlayer.bottomAnchor.constraint(equalTo: classicBottomBar.bottomAnchor),
-            classicMiniPlayer.widthAnchor.constraint(equalToConstant: 380),
+            cMiniWidth,
 
             classicVerticalDivider.trailingAnchor.constraint(equalTo: classicMiniPlayer.leadingAnchor),
             classicVerticalDivider.topAnchor.constraint(equalTo: classicBottomBar.topAnchor, constant: 8),
             classicVerticalDivider.bottomAnchor.constraint(equalTo: classicBottomBar.bottomAnchor, constant: -8),
             classicVerticalDivider.widthAnchor.constraint(equalToConstant: 0.5),
 
-            classicTabStack.leadingAnchor.constraint(equalTo: classicBottomBar.leadingAnchor, constant: 8),
-            classicTabStack.trailingAnchor.constraint(equalTo: classicVerticalDivider.leadingAnchor, constant: -8),
+            classicTabStack.leadingAnchor.constraint(equalTo: classicBottomBar.leadingAnchor, constant: 6),
+            classicTabStack.trailingAnchor.constraint(equalTo: classicVerticalDivider.leadingAnchor, constant: -6),
             classicTabStack.topAnchor.constraint(equalTo: classicTopHairline.bottomAnchor),
             classicTabStack.bottomAnchor.constraint(equalTo: classicBottomBar.bottomAnchor),
 
@@ -255,30 +298,67 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
     @objc private func applyThemeAndLayout() {
         let light = Theme.isLight
         let classic = isClassicLayout
+        let portrait = isPortrait
 
         view.backgroundColor = Theme.background
         contentContainer.backgroundColor = Theme.background
-        sidebarView.backgroundColor = light ? UIColor(red: 0.95, green: 0.95, blue: 0.97, alpha: 1.0) : UIColor(red: 0.09, green: 0.09, blue: 0.10, alpha: 1.0)
+        sidebarView.backgroundColor = light ? UIColor(red: 0.95, green: 0.95, blue: 0.97, alpha: 1.0) : UIColor(red: 0.11, green: 0.11, blue: 0.12, alpha: 1.0)
         sidebarTitleLabel.textColor = Theme.textPrimary
         dividerView.backgroundColor = Theme.separator
 
-        // Switch between Modern Sidebar and Classic iOS 12/13 Bottom Bar
-        sidebarWidthConstraint?.constant = classic ? 0 : 276
-        dividerView.isHidden = classic
+        if classic {
+            sidebarView.isHidden = true
+            sidebarDimView.isHidden = true
+            isPortraitSidebarOpen = false
+            sidebarLeadingConstraint?.constant = -276
+            contentLeadingConstraint?.constant = 0
+        } else if portrait {
+            // Modern iPad Portrait: full-width content + slide-over sidebar via top-left `< BitChord` button
+            sidebarView.isHidden = false
+            contentLeadingConstraint?.constant = 0
+            sidebarLeadingConstraint?.constant = isPortraitSidebarOpen ? 0 : -276
+            sidebarDimView.isHidden = !isPortraitSidebarOpen
+            sidebarDimView.alpha = isPortraitSidebarOpen ? 1 : 0
+        } else {
+            // Modern iPad Landscape: permanently pinned left sidebar
+            sidebarView.isHidden = false
+            sidebarDimView.isHidden = true
+            isPortraitSidebarOpen = false
+            sidebarLeadingConstraint?.constant = 0
+            contentLeadingConstraint?.constant = 276
+        }
+
         modernMiniPlayer.alpha = classic ? 0 : 1
         modernMiniPlayer.isUserInteractionEnabled = !classic
         classicBottomBar.isHidden = !classic
         contentBottomConstraint?.constant = classic ? -58 : 0
+        classicMiniPlayerWidthConstraint?.constant = portrait ? 300 : 380
 
         classicBottomBar.backgroundColor = light ? UIColor(red: 0.97, green: 0.97, blue: 0.98, alpha: 1.0) : UIColor(red: 0.08, green: 0.08, blue: 0.09, alpha: 1.0)
         classicTopHairline.backgroundColor = Theme.separator
         classicVerticalDivider.backgroundColor = Theme.separator
 
+        let showPortraitMenuBtn = (!classic && portrait)
         for nav in navControllers {
             nav.navigationBar.barStyle = light ? .default : .black
             nav.navigationBar.barTintColor = Theme.background
             nav.navigationBar.titleTextAttributes = [.foregroundColor: Theme.textPrimary]
             nav.navigationBar.largeTitleTextAttributes = [.foregroundColor: Theme.textPrimary]
+            if let root = nav.viewControllers.first {
+                if showPortraitMenuBtn {
+                    let btn = UIBarButtonItem(
+                        title: "‹ BitChord",
+                        style: .plain,
+                        target: self,
+                        action: #selector(openPortraitSidebar)
+                    )
+                    btn.tintColor = Theme.accent
+                    btn.setTitleTextAttributes([.font: UIFont.systemFont(ofSize: 17, weight: .semibold)], for: .normal)
+                    root.navigationItem.leftBarButtonItem = btn
+                } else {
+                    root.navigationItem.leftBarButtonItem = nil
+                }
+            }
         }
 
         if !classic && activeSideSheetVC != nil {
@@ -289,6 +369,32 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
         setNeedsStatusBarAppearanceUpdate()
         sidebarTableView.reloadData()
         view.layoutIfNeeded()
+    }
+
+    @objc private func openPortraitSidebar() {
+        guard !isClassicLayout && isPortrait else { return }
+        isPortraitSidebarOpen = true
+        sidebarDimView.isHidden = false
+        sidebarDimView.alpha = 0
+        sidebarLeadingConstraint?.constant = 0
+        UIView.animate(withDuration: 0.28, delay: 0, options: [.curveEaseOut]) {
+            self.sidebarDimView.alpha = 1
+            self.view.layoutIfNeeded()
+        }
+    }
+
+    @objc private func closePortraitSidebar() {
+        guard isPortraitSidebarOpen else { return }
+        isPortraitSidebarOpen = false
+        sidebarLeadingConstraint?.constant = -276
+        UIView.animate(withDuration: 0.24, delay: 0, options: [.curveEaseIn], animations: {
+            self.sidebarDimView.alpha = 0
+            self.view.layoutIfNeeded()
+        }) { _ in
+            if !self.isPortraitSidebarOpen {
+                self.sidebarDimView.isHidden = true
+            }
+        }
     }
 
     @objc private func reloadChrome() {
@@ -304,15 +410,30 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
             ("BitChord", .profile),
             (L10n.t("Search", "Buscar"), .search)
         ]
-        let unselectedColor: UIColor = Theme.isLight ? UIColor(white: 0.52, alpha: 1.0) : UIColor(white: 0.56, alpha: 1.0)
+        let unselectedColor: UIColor = Theme.isLight ? UIColor(white: 0.54, alpha: 1.0) : UIColor(white: 0.56, alpha: 1.0)
         let iconStyle: IconFactory.StyleOverride = (LibraryStore.shared.playerStyle == .ios12) ? .classicIOS12 : .automatic
+        let portrait = isPortrait
 
         for (i, btn) in classicTabButtons.enumerated() {
             let active = (i == activeTabIndex)
             let tint = active ? Theme.accent : unselectedColor
-            btn.setTitle(specs[i].0, for: .normal)
+            let isLib = (specs[i].1 == .library)
+            let iconSize: CGFloat
+            if portrait {
+                // Portrait: centered symmetric icons without text labels or gaps
+                iconSize = isLib ? 25 : 22
+                btn.setTitle(nil, for: .normal)
+                btn.titleEdgeInsets = .zero
+                btn.imageEdgeInsets = .zero
+            } else {
+                // Landscape: icon + title side by side, with Library slightly boosted to match optically
+                iconSize = isLib ? 23 : 19
+                btn.setTitle(specs[i].0, for: .normal)
+                btn.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: 0)
+                btn.imageEdgeInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 4)
+            }
             btn.setTitleColor(tint, for: .normal)
-            btn.setImage(IconFactory.image(specs[i].1, size: 19, color: tint, style: iconStyle), for: .normal)
+            btn.setImage(IconFactory.image(specs[i].1, size: iconSize, color: tint, style: iconStyle), for: .normal)
             btn.tintColor = tint
         }
     }
@@ -349,6 +470,9 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
         target.didMove(toParent: self)
         updateClassicTabButtons()
         sidebarTableView.reloadData()
+        if isPortraitSidebarOpen {
+            closePortraitSidebar()
+        }
     }
 
     // MARK: - Right-Side Expanding Player Sheet (Classic iOS 12 / iOS 13 iPad)
@@ -445,25 +569,9 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
     }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let cell = UITableViewCell(style: .default, reuseIdentifier: "IPadSidebarCell")
-        cell.backgroundColor = .clear
-        cell.selectionStyle = .none
-        cell.textLabel?.font = UIFont.systemFont(ofSize: 16, weight: .regular)
-
-        let pillBg = UIView()
-        pillBg.translatesAutoresizingMaskIntoConstraints = false
-        pillBg.layer.cornerRadius = 10
-        pillBg.layer.masksToBounds = true
-        cell.contentView.insertSubview(pillBg, at: 0)
-        NSLayoutConstraint.activate([
-            pillBg.topAnchor.constraint(equalTo: cell.contentView.topAnchor, constant: 2),
-            pillBg.bottomAnchor.constraint(equalTo: cell.contentView.bottomAnchor, constant: -2),
-            pillBg.leadingAnchor.constraint(equalTo: cell.contentView.leadingAnchor, constant: 12),
-            pillBg.trailingAnchor.constraint(equalTo: cell.contentView.trailingAnchor, constant: -12)
-        ])
+        let cell = tableView.dequeueReusableCell(withIdentifier: IPadSidebarCell.reuseId, for: indexPath) as! IPadSidebarCell
 
         if indexPath.section == 0 {
-            // 0: For You (tab 1), 1: Explore (tab 2), 2: Search (tab 4), 3: BitChord Settings (tab 3)
             let items: [(String, IconFactory.Name, Int)] = [
                 (L10n.t("Listen Now", "Escuchar"), .heartFilled, 1),
                 (L10n.t("Explore", "Explorar"), .musicNote, 2),
@@ -472,67 +580,37 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
             ]
             let item = items[indexPath.row]
             let isSelected = (item.2 == activeTabIndex)
-            cell.textLabel?.text = item.0
-            cell.textLabel?.font = UIFont.systemFont(ofSize: 16, weight: isSelected ? .semibold : .regular)
-            cell.textLabel?.textColor = isSelected ? .white : Theme.textPrimary
-            cell.imageView?.image = IconFactory.image(item.1, size: 19, color: isSelected ? .white : Theme.accent)
-            cell.imageView?.tintColor = isSelected ? .white : Theme.accent
-            pillBg.backgroundColor = isSelected ? Theme.accent : .clear
+            cell.configure(title: item.0, icon: item.1, selected: isSelected, accentTitle: false)
             return cell
         }
 
         if indexPath.section == 1 {
-            let isLibSelected = (indexPath.row == 0 && activeTabIndex == 0)
             switch indexPath.row {
             case 0:
-                cell.textLabel?.text = L10n.t("Recently Added", "Añadido recientemente")
-                cell.imageView?.image = IconFactory.image(.library, size: 18, color: isLibSelected ? .white : Theme.accent)
-                cell.imageView?.tintColor = isLibSelected ? .white : Theme.accent
-                cell.textLabel?.textColor = isLibSelected ? .white : Theme.textPrimary
-                pillBg.backgroundColor = isLibSelected ? Theme.accent : .clear
+                cell.configure(title: L10n.t("Recently Added", "Añadido recientemente"), icon: .library, selected: activeTabIndex == 0, accentTitle: false)
             case 1:
-                cell.textLabel?.text = L10n.t("Favorites", "Favoritos")
-                cell.imageView?.image = IconFactory.image(.heartFilled, size: 18, color: Theme.accent)
-                cell.imageView?.tintColor = Theme.accent
-                cell.textLabel?.textColor = Theme.textPrimary
-                pillBg.backgroundColor = .clear
+                cell.configure(title: L10n.t("Favorites", "Favoritos"), icon: .heartFilled, selected: false, accentTitle: false)
             default:
-                cell.textLabel?.text = L10n.t("Downloaded", "Descargadas")
-                cell.imageView?.image = IconFactory.image(.download, size: 18, color: Theme.accent)
-                cell.imageView?.tintColor = Theme.accent
-                cell.textLabel?.textColor = Theme.textPrimary
-                pillBg.backgroundColor = .clear
+                cell.configure(title: L10n.t("Downloaded", "Descargadas"), icon: .download, selected: false, accentTitle: false)
             }
             return cell
         }
 
         let totalPlaylists = ytPlaylists.count + LibraryStore.shared.playlists.count
         if indexPath.row == totalPlaylists {
-            cell.textLabel?.text = L10n.t("New Playlist", "Nueva playlist")
-            cell.textLabel?.textColor = Theme.accent
-            cell.imageView?.image = IconFactory.image(.plus, size: 18, color: Theme.accent)
-            cell.imageView?.tintColor = Theme.accent
-            pillBg.backgroundColor = .clear
+            cell.configure(title: L10n.t("New Playlist", "Nueva playlist"), icon: .plus, selected: false, accentTitle: true)
             return cell
         }
 
-        cell.textLabel?.font = UIFont.systemFont(ofSize: 15, weight: .regular)
-        cell.textLabel?.textColor = Theme.textPrimary
-        cell.imageView?.image = IconFactory.image(.musicNote, size: 16, color: Theme.accent)
-        cell.imageView?.tintColor = Theme.accent
-        pillBg.backgroundColor = .clear
-
-        if indexPath.row < ytPlaylists.count {
-            cell.textLabel?.text = ytPlaylists[indexPath.row].title
-        } else {
-            let localIdx = indexPath.row - ytPlaylists.count
-            cell.textLabel?.text = LibraryStore.shared.playlists[localIdx].name
-        }
+        let title = (indexPath.row < ytPlaylists.count)
+            ? ytPlaylists[indexPath.row].title
+            : LibraryStore.shared.playlists[indexPath.row - ytPlaylists.count].name
+        cell.configure(title: title, icon: .musicNote, selected: false, accentTitle: false)
         return cell
     }
 
     func tableView(_ tableView: UITableView, heightForRowAt indexPath: IndexPath) -> CGFloat {
-        return 42
+        return 44
     }
 
     func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
@@ -554,11 +632,13 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
                 let tracks = LibraryStore.shared.downloads.map { $0.track }
                 nav.pushViewController(CollectionDetailViewController(title: L10n.t("Downloaded", "Descargadas"), tracks: tracks), animated: true)
             }
+            if isPortraitSidebarOpen { closePortraitSidebar() }
             return
         }
 
         let totalPlaylists = ytPlaylists.count + LibraryStore.shared.playlists.count
         if indexPath.row == totalPlaylists {
+            if isPortraitSidebarOpen { closePortraitSidebar() }
             let alert = UIAlertController(
                 title: L10n.t("New Playlist", "Nueva playlist"),
                 message: L10n.t("Enter a name for your local playlist", "Escribe un nombre para tu playlist local"),
@@ -582,5 +662,64 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
             let pl = LibraryStore.shared.playlists[indexPath.row - ytPlaylists.count]
             nav.pushViewController(CollectionDetailViewController(title: pl.name, tracks: pl.tracks), animated: true)
         }
+        if isPortraitSidebarOpen { closePortraitSidebar() }
+    }
+}
+
+/// Custom Apple Music iPadOS sidebar cell with centered icon column nicely padded inside the rounded red active pill.
+private final class IPadSidebarCell: UITableViewCell {
+    static let reuseId = "IPadSidebarCell"
+
+    private let pillBg = UIView()
+    private let iconView = UIImageView()
+    private let titleLbl = UILabel()
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = .clear
+        selectionStyle = .none
+
+        pillBg.translatesAutoresizingMaskIntoConstraints = false
+        pillBg.layer.cornerRadius = 10
+        pillBg.layer.masksToBounds = true
+
+        iconView.translatesAutoresizingMaskIntoConstraints = false
+        iconView.contentMode = .scaleAspectFit
+
+        titleLbl.translatesAutoresizingMaskIntoConstraints = false
+        titleLbl.lineBreakMode = .byTruncatingTail
+
+        contentView.addSubview(pillBg)
+        pillBg.addSubview(iconView)
+        pillBg.addSubview(titleLbl)
+
+        NSLayoutConstraint.activate([
+            pillBg.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 2),
+            pillBg.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -2),
+            pillBg.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 14),
+            pillBg.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -14),
+
+            iconView.leadingAnchor.constraint(equalTo: pillBg.leadingAnchor, constant: 14),
+            iconView.centerYAnchor.constraint(equalTo: pillBg.centerYAnchor),
+            iconView.widthAnchor.constraint(equalToConstant: 24),
+            iconView.heightAnchor.constraint(equalToConstant: 22),
+
+            titleLbl.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 12),
+            titleLbl.trailingAnchor.constraint(equalTo: pillBg.trailingAnchor, constant: -12),
+            titleLbl.centerYAnchor.constraint(equalTo: pillBg.centerYAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func configure(title: String, icon: IconFactory.Name, selected: Bool, accentTitle: Bool) {
+        let iconSize: CGFloat = (icon == .library) ? 21 : 18
+        let tint: UIColor = selected ? .white : Theme.accent
+        iconView.image = IconFactory.image(icon, size: iconSize, color: tint)
+        iconView.tintColor = tint
+        titleLbl.text = title
+        titleLbl.font = UIFont.systemFont(ofSize: 16, weight: selected ? .semibold : .regular)
+        titleLbl.textColor = selected ? .white : (accentTitle ? Theme.accent : Theme.textPrimary)
+        pillBg.backgroundColor = selected ? Theme.accent : .clear
     }
 }
