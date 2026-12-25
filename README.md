@@ -15,6 +15,10 @@ A native **UIKit (Swift)** music client inspired by [BitChord](https://github.co
 - **Light, Dark & Automatic (System) Themes** + **Bilingual UI (English & Spanish)**.
 - **HD Artwork Everywhere:** Automatically upgrades YouTube Music, JioSaavn, and album/artist thumbnails to crisp high-resolution (`1000×1000`) artwork.
 
+### Choose between different iOS player styles
+<img width="1481" height="1080" alt="players" src="https://github.com/user-attachments/assets/ac1edc33-3da2-428d-8dbd-4db137acf543" />
+
+
 ### High-Quality Streaming & iOS 12 Native HLS Engine
 - **YouTube Music Integration:**
   - Personalized **Listen Now / Home** feed, mood shelves (*Relax*, *Energize*, *Focus*), filtered **Search** (*Songs*, *Albums*, *Artists*, *Playlists*), full **Artist Profiles** (hero banner, Top Songs, Albums, Singles & Related Artists), and Album/Playlist pages.
