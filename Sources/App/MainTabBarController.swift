@@ -63,20 +63,16 @@ final class MainTabBarController: UITabBarController {
     private func updateTabIcons() {
         guard let vcs = viewControllers, vcs.count == 5 else { return }
         let iconSize: CGFloat
-        let libraryIconSize: CGFloat
         if LibraryStore.shared.classicIOS12Icons {
             iconSize = 25
-            libraryIconSize = 26
         } else if #available(iOS 13.0, *) {
             iconSize = 20
-            libraryIconSize = 26
         } else {
             iconSize = 27
-            libraryIconSize = 27
         }
 
         let specs: [(IconFactory.Name, CGFloat)] = [
-            (.library, libraryIconSize),
+            (.library, iconSize),
             (.heartFilled, iconSize),
             (.musicNote, iconSize),
             (.profile, iconSize),

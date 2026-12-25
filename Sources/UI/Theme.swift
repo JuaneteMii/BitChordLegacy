@@ -181,7 +181,8 @@ enum IconFactory {
             case .airplay: symbolName = "airplayaudio"
             case .profile: symbolName = "person.crop.circle.fill"
             }
-            let config = UIImage.SymbolConfiguration(pointSize: size * 0.88, weight: .semibold)
+            let symbolPointSize = (name == .library) ? (size * 1.15) : (size * 0.88)
+            let config = UIImage.SymbolConfiguration(pointSize: symbolPointSize, weight: .semibold)
             if let sym = UIImage(systemName: symbolName, withConfiguration: config) {
                 return sym.withRenderingMode(.alwaysTemplate)
             }

@@ -112,8 +112,18 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         return (isUsingLegacyChrome && Theme.isLight) ? .default : .lightContent
     }
 
+    /// True only for iPad Landscape full-screen split layout (artwork/controls left + lyrics right).
+    /// In iPad Portrait, Now Playing uses the big single-column layout where tapping Lyrics replaces the stage (just like Apple Music iPadOS).
     private var isPad: Bool {
-        return !forceCompactPhoneLayout && UIDevice.current.userInterfaceIdiom == .pad
+        guard !forceCompactPhoneLayout && UIDevice.current.userInterfaceIdiom == .pad else { return false }
+        let b = UIScreen.main.bounds
+        return b.width > b.height
+    }
+
+    private var isPadPortraitFullScreen: Bool {
+        guard !forceCompactPhoneLayout && UIDevice.current.userInterfaceIdiom == .pad else { return false }
+        let b = UIScreen.main.bounds
+        return b.height >= b.width
     }
 
     override func viewDidLoad() {
@@ -644,10 +654,11 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 bottomBar.heightAnchor.constraint(equalToConstant: 38)
             ])
         } else {
-            // iPhone Portrait Apple Music Layout
+            // iPhone Portrait & iPad Portrait Apple Music Layout
             let artworkStage = UILayoutGuide()
             hostView.addLayoutGuide(artworkStage)
-            let preferredArtWidth = artworkContainer.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: -52)
+            let artInset: CGFloat = isPadPortraitFullScreen ? -140 : -52
+            let preferredArtWidth = artworkContainer.widthAnchor.constraint(equalTo: safe.widthAnchor, constant: artInset)
             preferredArtWidth.priority = UILayoutPriority(999)
 
             let toSlider = lyricsContainerView.bottomAnchor.constraint(equalTo: progressSlider.topAnchor, constant: -14)

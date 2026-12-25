@@ -417,17 +417,16 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
         for (i, btn) in classicTabButtons.enumerated() {
             let active = (i == activeTabIndex)
             let tint = active ? Theme.accent : unselectedColor
-            let isLib = (specs[i].1 == .library)
             let iconSize: CGFloat
             if portrait {
                 // Portrait: centered symmetric icons without text labels or gaps
-                iconSize = isLib ? 25 : 22
+                iconSize = 22
                 btn.setTitle(nil, for: .normal)
                 btn.titleEdgeInsets = .zero
                 btn.imageEdgeInsets = .zero
             } else {
-                // Landscape: icon + title side by side, with Library slightly boosted to match optically
-                iconSize = isLib ? 23 : 19
+                // Landscape: icon + title side by side
+                iconSize = 19
                 btn.setTitle(specs[i].0, for: .normal)
                 btn.titleEdgeInsets = UIEdgeInsets(top: 0, left: 6, bottom: 0, right: 0)
                 btn.imageEdgeInsets = UIEdgeInsets(top: 0, left: 0, bottom: 0, right: 4)
@@ -713,9 +712,8 @@ private final class IPadSidebarCell: UITableViewCell {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func configure(title: String, icon: IconFactory.Name, selected: Bool, accentTitle: Bool) {
-        let iconSize: CGFloat = (icon == .library) ? 21 : 18
         let tint: UIColor = selected ? .white : Theme.accent
-        iconView.image = IconFactory.image(icon, size: iconSize, color: tint)
+        iconView.image = IconFactory.image(icon, size: 18, color: tint)
         iconView.tintColor = tint
         titleLbl.text = title
         titleLbl.font = UIFont.systemFont(ofSize: 16, weight: selected ? .semibold : .regular)
