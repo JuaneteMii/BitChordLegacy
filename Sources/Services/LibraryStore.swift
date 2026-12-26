@@ -235,6 +235,7 @@ final class LibraryStore {
         artistPlayCounts = state.artistPlayCounts ?? [:]
         playedTracksCache = state.playedTracksCache ?? [:]
         totalListeningSeconds = state.totalListeningSeconds ?? 0
+        ImageLoader.shared.pruneNonDownloadedArtwork(keeping: downloads.map { $0.track })
     }
 
     private func buildPersistedState() -> PersistedState {
@@ -450,6 +451,7 @@ final class LibraryStore {
     func registerDownload(track: Track, fileName: String, qualityLabel: String) {
         downloads.removeAll { $0.track.id == track.id }
         downloads.insert(DownloadedTrackRecord(track: track, fileName: fileName, qualityLabel: qualityLabel, downloadedAt: Date()), at: 0)
+        ImageLoader.shared.cacheArtworkForDownload(track: track)
         save()
         DispatchQueue.main.async {
             NotificationCenter.default.post(name: .downloadsDidChange, object: nil)
@@ -460,6 +462,7 @@ final class LibraryStore {
         if let rec = downloads.first(where: { $0.track.id == trackId }) {
             let url = downloadsDirectoryURL.appendingPathComponent(rec.fileName)
             try? FileManager.default.removeItem(at: url)
+            ImageLoader.shared.removeCachedArtwork(for: rec.track)
         }
         downloads.removeAll { $0.track.id == trackId }
         save()
