@@ -13,11 +13,11 @@
   <meta property="og:url" content="https://juanetemii.github.io/BitChordLegacy/" />
   <meta property="og:title" content="BitChord Legacy (iOS 12+) — Classic Apple Music &amp; YouTube Music Client" />
   <meta property="og:description" content="Native UIKit music player inspired by BitChord and Apple Music for iOS 12.0 through iOS 18+ (iPhone &amp; iPad). Download the latest IPA for TrollStore, AppSync, or Sideloadly." />
-  <meta property="og:image" content="https://github.com/user-attachments/assets/af7f7bed-4930-4729-b10e-d2aba54d86b2" />
+  <meta property="og:image" content="https://juanetemii.github.io/BitChordLegacy/assets/hero-banner.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="BitChord Legacy (iOS 12+)" />
   <meta name="twitter:description" content="YouTube Music, 320 kbps JioSaavn, Lossless addons, and classic Apple Music UI for iOS 12.0+." />
-  <meta name="twitter:image" content="https://github.com/user-attachments/assets/af7f7bed-4930-4729-b10e-d2aba54d86b2" />
+  <meta name="twitter:image" content="https://juanetemii.github.io/BitChordLegacy/assets/hero-banner.jpg" />
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -25,7 +25,7 @@
     "name": "BitChord Legacy",
     "operatingSystem": "iOS 12.0+",
     "applicationCategory": "MusicApplication",
-    "softwareVersion": "2.5.0",
+    "softwareVersion": "2.8.3",
     "url": "https://juanetemii.github.io/BitChordLegacy/",
     "downloadUrl": "https://github.com/JuaneteMii/BitChordLegacy/releases/latest",
     "description": "A native UIKit music client inspired by BitChord and classic Apple Music, built for iOS 12.0 through iOS 18+ on iPhone and iPad.",
@@ -263,6 +263,40 @@
       display: block;
       width: 100%;
       height: auto;
+    }
+
+    .player-styles-showcase {
+      margin-top: 52px;
+      background: #ffffff;
+      border: 1px solid rgba(0, 0, 0, 0.06);
+      border-radius: var(--radius-lg);
+      padding: 40px 28px 32px;
+      text-align: center;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.06);
+    }
+
+    .player-styles-showcase h3 {
+      font-size: clamp(24px, 3vw, 32px);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      margin-bottom: 10px;
+    }
+
+    .player-styles-showcase p {
+      font-size: 16px;
+      color: var(--text-secondary);
+      max-width: 620px;
+      margin: 0 auto 28px;
+      line-height: 1.45;
+    }
+
+    .player-styles-showcase img {
+      display: block;
+      width: 100%;
+      max-width: 880px;
+      margin: 0 auto;
+      height: auto;
+      border-radius: 16px;
     }
 
     /* Dark Audio & Streaming Band (Apple Music 2021 signature dark band) */
@@ -797,7 +831,7 @@
       </div>
 
       <div class="hero-banner-wrap reveal">
-        <img src="https://github.com/user-attachments/assets/af7f7bed-4930-4729-b10e-d2aba54d86b2" alt="BitChord Legacy Showcase Banner" />
+        <img src="assets/hero-banner.jpg" alt="BitChord Legacy on iPad, iPhone X, iPhone 6, and iPhone 5s" />
       </div>
     </div>
   </section>
@@ -877,8 +911,8 @@
         <!-- Interactive Legacy iOS 13 vs Modern Player Preview -->
         <div class="player-toggle-card reveal">
           <div>
-            <h3 style="font-size:24px;font-weight:700;letter-spacing:-0.02em;margin-bottom:8px;">Two Player Styles. Your Choice.</h3>
-            <p style="font-size:15px;color:var(--text-secondary);">Switch between the dynamic ambient backdrop and the classic iOS 13 white/dark card sheet — where color returns when you open Lyrics.</p>
+            <h3 style="font-size:24px;font-weight:700;letter-spacing:-0.02em;margin-bottom:8px;">Three Player Eras. Your Choice.</h3>
+            <p style="font-size:15px;color:var(--text-secondary);">Switch anytime between authentic iOS 12, classic iOS 13 card sheet, and Modern iOS 14+ ambient backdrop — on both iPhone and iPad.</p>
           </div>
 
           <div class="mode-switch" role="tablist">
@@ -912,6 +946,13 @@
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- 3-Era Player Styles Showcase -->
+      <div class="player-styles-showcase reveal">
+        <h3>iOS 12, iOS 13 &amp; iOS 14+ Player Styles</h3>
+        <p>Pick your favorite Apple Music era right from Settings or the Welcome Setup — including authentic iOS 12 icons, scroll-down Up Next queue, and iPad side-sheet expansion.</p>
+        <img src="assets/player-styles.jpg" alt="BitChord Legacy iOS 12, iOS 13, and iOS 14 style players comparison" />
       </div>
     </div>
   </section>
