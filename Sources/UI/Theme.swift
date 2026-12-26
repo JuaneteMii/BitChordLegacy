@@ -183,18 +183,15 @@ enum IconFactory {
             }
             let config = UIImage.SymbolConfiguration(pointSize: size * 0.88, weight: .semibold)
             if let sym = UIImage(systemName: symbolName, withConfiguration: config) {
-                if name == .library {
-                    // UITabBar on iOS 13+ ignores SymbolConfiguration.pointSize on raw SF Symbol images,
-                    // shrinking music.note.square.stack.fill optically. Rasterizing it into a crisp @3x
-                    // template UIImage makes UITabBar & UIButton respect the exact target optical height.
-                    let hiResConfig = UIImage.SymbolConfiguration(pointSize: size * 1.35, weight: .semibold)
-                    let src = UIImage(systemName: symbolName, withConfiguration: hiResConfig) ?? sym
-                    let aspect = src.size.width / max(src.size.height, 1)
-                    let targetH = size * 1.22
-                    let targetW = targetH * aspect
-                    let targetSize = CGSize(width: targetW, height: targetH)
+                if name == .library, let bundled = UIImage(named: "sf_library") {
+                    // Raw SF Symbol `music.note.square.stack.fill` carries ~25% invisible glyph padding
+                    // AND UITabBar overrides SymbolConfiguration.pointSize. Use our tightly-cropped @3x
+                    // Apple SF Symbol `sf_library` template scaled to 1.35x (27pt on iPhone TabBar) so it
+                    // matches the exact optical height of the adjacent tabs on iOS 13–18+!
+                    let targetSide = size * 1.35
+                    let targetSize = CGSize(width: targetSide, height: targetSide)
                     let rendered = UIGraphicsImageRenderer(size: targetSize).image { _ in
-                        src.draw(in: CGRect(origin: .zero, size: targetSize))
+                        bundled.draw(in: CGRect(origin: .zero, size: targetSize))
                     }
                     return rendered.withRenderingMode(.alwaysTemplate)
                 }
