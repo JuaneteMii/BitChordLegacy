@@ -279,9 +279,9 @@ final class HomeViewController: UIViewController, UITableViewDataSource, UITable
             InnerTubeClient.shared.search(query: mood.query, filter: .all) { results, _ in
                 let cols = results.collections.filter { $0.kind != .artist }
                 if !cols.isEmpty {
-                    loaded.append((idx, HomeShelf(title: L10n.isSpanish ? mood.es : mood.en, tracks: [], collections: Array(cols.prefix(10)))))
+                    loaded.append((idx, HomeShelf(title: L10n.t(mood.en, mood.es), tracks: [], collections: Array(cols.prefix(10)))))
                 } else if !results.tracks.isEmpty {
-                    loaded.append((idx, HomeShelf(title: L10n.isSpanish ? mood.es : mood.en, tracks: Array(results.tracks.prefix(10)), collections: [])))
+                    loaded.append((idx, HomeShelf(title: L10n.t(mood.en, mood.es), tracks: Array(results.tracks.prefix(10)), collections: [])))
                 }
                 moodGroup.leave()
             }

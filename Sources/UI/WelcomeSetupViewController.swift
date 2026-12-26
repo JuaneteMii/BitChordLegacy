@@ -11,7 +11,7 @@ final class WelcomeSetupViewController: UIViewController {
     private let titleLabel = UILabel()
     private let subtitleLabel = UILabel()
 
-    private let langSegment = UISegmentedControl()
+    private let langButton = UIButton(type: .system)
     private let themeSegment = UISegmentedControl()
     private let iconsSegment = UISegmentedControl()
     private let playerSegment = UISegmentedControl()
@@ -89,14 +89,16 @@ final class WelcomeSetupViewController: UIViewController {
         contentStack.addArrangedSubview(subtitleLabel)
         contentStack.setCustomSpacing(24, after: subtitleLabel)
 
-        // Language
+        // Language (supports all 8 languages + System Auto)
         configureHeader(langHeader)
         contentStack.addArrangedSubview(langHeader)
-        langSegment.insertSegment(withTitle: "Auto", at: 0, animated: false)
-        langSegment.insertSegment(withTitle: "English", at: 1, animated: false)
-        langSegment.insertSegment(withTitle: "Español", at: 2, animated: false)
-        langSegment.addTarget(self, action: #selector(handleLanguageChanged), for: .valueChanged)
-        contentStack.addArrangedSubview(langSegment)
+        langButton.contentHorizontalAlignment = .left
+        langButton.titleLabel?.font = UIFont.systemFont(ofSize: 16, weight: .semibold)
+        langButton.contentEdgeInsets = UIEdgeInsets(top: 10, left: 14, bottom: 10, right: 14)
+        langButton.layer.cornerRadius = 10
+        langButton.layer.borderWidth = 1
+        langButton.addTarget(self, action: #selector(handleLanguageTap), for: .touchUpInside)
+        contentStack.addArrangedSubview(langButton)
 
         // Theme
         configureHeader(themeHeader)
@@ -162,12 +164,6 @@ final class WelcomeSetupViewController: UIViewController {
     }
 
     private func syncFromStore() {
-        switch LibraryStore.shared.appLanguage {
-        case .system: langSegment.selectedSegmentIndex = 0
-        case .english: langSegment.selectedSegmentIndex = 1
-        case .spanish: langSegment.selectedSegmentIndex = 2
-        }
-
         switch LibraryStore.shared.appearanceMode {
         case .dark: themeSegment.selectedSegmentIndex = 0
         case .light: themeSegment.selectedSegmentIndex = 1
@@ -193,9 +189,14 @@ final class WelcomeSetupViewController: UIViewController {
         playerHeader.textColor = Theme.textSecondary
         playerDescLabel.textColor = Theme.textSecondary
 
-        [langSegment, themeSegment, iconsSegment, playerSegment].forEach {
+        [themeSegment, iconsSegment, playerSegment].forEach {
             $0.tintColor = Theme.accent
         }
+
+        langButton.backgroundColor = Theme.surface
+        langButton.setTitleColor(Theme.textPrimary, for: .normal)
+        langButton.layer.borderColor = Theme.separator.cgColor
+        langButton.setTitle("\(LibraryStore.shared.appLanguage.displayName)  ▾", for: .normal)
 
         titleLabel.text = L10n.t("Welcome to BitChord Legacy", "Bienvenido a BitChord Legacy")
         subtitleLabel.text = L10n.t(
@@ -204,7 +205,6 @@ final class WelcomeSetupViewController: UIViewController {
         )
 
         langHeader.text = L10n.t("Language", "Idioma")
-        langSegment.setTitle(L10n.t("System", "Sistema"), forSegmentAt: 0)
 
         themeHeader.text = L10n.t("Appearance", "Apariencia")
         themeSegment.setTitle(L10n.t("Dark", "Oscuro"), forSegmentAt: 0)
@@ -248,9 +248,19 @@ final class WelcomeSetupViewController: UIViewController {
         continueButton.setTitle(L10n.t("Start Listening", "Empezar a escuchar"), for: .normal)
     }
 
-    @objc private func handleLanguageChanged() {
-        let langs: [AppLanguage] = [.system, .english, .spanish]
-        LibraryStore.shared.appLanguage = langs[langSegment.selectedSegmentIndex]
+    @objc private func handleLanguageTap() {
+        let sheet = UIAlertController(title: L10n.t("Language", "Idioma"), message: nil, preferredStyle: .actionSheet)
+        for lang in AppLanguage.allCases {
+            sheet.addAction(UIAlertAction(title: lang.displayName, style: .default) { _ in
+                LibraryStore.shared.appLanguage = lang
+            })
+        }
+        sheet.addAction(UIAlertAction(title: L10n.t("Cancel", "Cancelar"), style: .cancel))
+        if let pop = sheet.popoverPresentationController {
+            pop.sourceView = langButton
+            pop.sourceRect = langButton.bounds
+        }
+        present(sheet, animated: true)
     }
 
     @objc private func handleThemeChanged() {
