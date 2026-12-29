@@ -197,10 +197,217 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         CATransaction.commit()
     }
 
+    private enum PanAxis { case none, verticalDismiss, horizontalArtwork }
+    private var activePanAxis: PanAxis = .none
+    private var interactiveDismiss: UIPercentDrivenInteractiveTransition?
+    private var adjacentArtworkContainer: UIView?
+    private var adjacentArtworkImageView: UIImageView?
+    private var adjacentImageTask: URLSessionDataTask?
+    private var adjacentDirection: Int = 0 // +1 = next (swiping left), -1 = prev (swiping right)
+    private var adjacentHasTarget: Bool = false
+
     private func setupSwipeToDismiss() {
-        let swipe = UISwipeGestureRecognizer(target: self, action: #selector(handleDismiss))
-        swipe.direction = .down
-        view.addGestureRecognizer(swipe)
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePlayerPan(_:)))
+        pan.maximumNumberOfTouches = 1
+        view.addGestureRecognizer(pan)
+    }
+
+    private func adjacentTrack(forDirection dir: Int) -> Track? {
+        let pm = AudioPlayerManager.shared
+        let q = pm.queue
+        guard !q.isEmpty else { return nil }
+        let idx = pm.currentIndex + dir
+        if idx >= 0 && idx < q.count { return q[idx] }
+        if pm.repeatMode == .all {
+            return dir > 0 ? q.first : q.last
+        }
+        return nil
+    }
+
+    private func prepareAdjacentArtwork(direction dir: Int) {
+        if adjacentDirection == dir, adjacentArtworkContainer != nil { return }
+        cleanupAdjacentArtwork()
+        adjacentDirection = dir
+        guard let target = adjacentTrack(forDirection: dir) else {
+            adjacentHasTarget = false
+            return
+        }
+        adjacentHasTarget = true
+
+        let wrap = UIView(frame: artworkContainer.frame)
+        wrap.layer.shadowColor = UIColor.black.cgColor
+        wrap.layer.shadowOpacity = 0.45
+        wrap.layer.shadowRadius = 22
+        wrap.layer.shadowOffset = CGSize(width: 0, height: 14)
+
+        let img = UIImageView(frame: wrap.bounds)
+        img.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        img.contentMode = .scaleAspectFill
+        img.clipsToBounds = true
+        img.layer.cornerRadius = 12
+        img.image = IconFactory.artworkPlaceholder
+        wrap.addSubview(img)
+
+        let offset = (dir > 0 ? view.bounds.width : -view.bounds.width)
+        wrap.transform = CGAffineTransform(translationX: offset, y: 0).scaledBy(x: 0.90, y: 0.90)
+        wrap.alpha = 0.65
+        view.insertSubview(wrap, aboveSubview: artworkContainer)
+
+        adjacentArtworkContainer = wrap
+        adjacentArtworkImageView = img
+        adjacentImageTask = ImageLoader.shared.load(target.highResArtworkURL ?? target.artworkURL) { [weak img] loaded in
+            if let loaded = loaded { img?.image = loaded }
+        }
+    }
+
+    private func cleanupAdjacentArtwork() {
+        adjacentImageTask?.cancel()
+        adjacentImageTask = nil
+        adjacentArtworkContainer?.removeFromSuperview()
+        adjacentArtworkContainer = nil
+        adjacentArtworkImageView = nil
+        adjacentDirection = 0
+        adjacentHasTarget = false
+    }
+
+    @objc private func handlePlayerPan(_ pan: UIPanGestureRecognizer) {
+        let tr = pan.translation(in: view)
+        let vel = pan.velocity(in: view)
+
+        switch pan.state {
+        case .began:
+            activePanAxis = .none
+        case .changed:
+            if activePanAxis == .none {
+                if abs(tr.x) < 6 && abs(tr.y) < 6 { return }
+                let touchInArt = artworkContainer.frame.insetBy(dx: -24, dy: -24).contains(pan.location(in: view))
+                if mode == .artwork && !isPad && touchInArt && abs(tr.x) > abs(tr.y) {
+                    activePanAxis = .horizontalArtwork
+                } else if tr.y > 0 && abs(tr.y) >= abs(tr.x) {
+                    activePanAxis = .verticalDismiss
+                    if let td = transitioningDelegate as? NowPlayingTransitionDelegate {
+                        let inter = UIPercentDrivenInteractiveTransition()
+                        inter.completionCurve = .easeInOut
+                        interactiveDismiss = inter
+                        td.interactionController = inter
+                        dismiss(animated: true) { [weak td, weak self] in
+                            td?.interactionController = nil
+                            self?.interactiveDismiss = nil
+                        }
+                    }
+                } else {
+                    return
+                }
+            }
+
+            if activePanAxis == .verticalDismiss {
+                let progress = min(max(tr.y / 320.0, 0.0), 1.0)
+                if let inter = interactiveDismiss {
+                    inter.update(progress)
+                } else {
+                    let dy = max(0, tr.y)
+                    let scale = max(0.92, 1.0 - dy / 1400.0)
+                    view.transform = CGAffineTransform(translationX: 0, y: dy).scaledBy(x: scale, y: scale)
+                }
+            } else if activePanAxis == .horizontalArtwork {
+                let dir = tr.x < 0 ? 1 : -1
+                if dir != adjacentDirection {
+                    prepareAdjacentArtwork(direction: dir)
+                }
+                let w = max(view.bounds.width, 320)
+                if adjacentHasTarget {
+                    let ratio = min(abs(tr.x) / w, 1.0)
+                    let curScale = 1.0 - ratio * 0.10
+                    artworkContainer.transform = CGAffineTransform(translationX: tr.x, y: 0).scaledBy(x: curScale, y: curScale)
+                    artworkContainer.alpha = 1.0 - ratio * 0.35
+                    trackInfoStack.alpha = max(0.35, 1.0 - ratio * 0.85)
+                    let startOffset = (dir > 0 ? w : -w)
+                    let adjScale = 0.90 + ratio * 0.10
+                    adjacentArtworkContainer?.transform = CGAffineTransform(translationX: startOffset + tr.x, y: 0).scaledBy(x: adjScale, y: adjScale)
+                    adjacentArtworkContainer?.alpha = 0.65 + ratio * 0.35
+                } else {
+                    // Rubber-band resistance when there is no next/previous song in the queue
+                    let resisted = max(-48, min(48, tr.x * 0.24))
+                    artworkContainer.transform = CGAffineTransform(translationX: resisted, y: 0)
+                }
+            }
+
+        case .ended, .cancelled:
+            if activePanAxis == .verticalDismiss {
+                let progress = min(max(tr.y / 320.0, 0.0), 1.0)
+                let shouldFinish = (pan.state == .ended) && (progress > 0.28 || vel.y > 420)
+                if let inter = interactiveDismiss {
+                    if shouldFinish { inter.finish() } else { inter.cancel() }
+                    if let td = transitioningDelegate as? NowPlayingTransitionDelegate {
+                        td.interactionController = nil
+                    }
+                    interactiveDismiss = nil
+                } else if shouldFinish {
+                    dismiss(animated: true)
+                } else {
+                    UIView.animate(withDuration: 0.38, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0.5, animations: {
+                        self.view.transform = .identity
+                    })
+                }
+            } else if activePanAxis == .horizontalArtwork {
+                let w = max(view.bounds.width, 320)
+                let dir = adjacentDirection
+                let shouldCommit = (pan.state == .ended) && adjacentHasTarget && (abs(tr.x) > w * 0.28 || (dir > 0 ? vel.x < -450 : vel.x > 450))
+                if shouldCommit {
+                    let exitX = (dir > 0 ? -w : w)
+                    UIView.animate(
+                        withDuration: 0.36,
+                        delay: 0,
+                        usingSpringWithDamping: 0.88,
+                        initialSpringVelocity: 0.45,
+                        animations: {
+                            self.artworkContainer.transform = CGAffineTransform(translationX: exitX, y: 0).scaledBy(x: 0.88, y: 0.88)
+                            self.artworkContainer.alpha = 0
+                            self.adjacentArtworkContainer?.transform = .identity
+                            self.adjacentArtworkContainer?.alpha = 1
+                            self.trackInfoStack.alpha = 0.2
+                        },
+                        completion: { _ in
+                            if let newImg = self.adjacentArtworkImageView?.image {
+                                self.artworkImageView.image = newImg
+                                self.compactArtwork.image = newImg
+                                self.meshBackdrop.update(from: newImg)
+                            }
+                            self.artworkContainer.transform = .identity
+                            self.artworkContainer.alpha = 1
+                            self.cleanupAdjacentArtwork()
+                            if dir > 0 { AudioPlayerManager.shared.nextTrack() }
+                            else { AudioPlayerManager.shared.previousTrack() }
+                            UIView.animate(withDuration: 0.25) {
+                                self.trackInfoStack.alpha = 1
+                            }
+                        }
+                    )
+                } else {
+                    // Smooth spring snap-back (or rubber-band bounce at queue boundary)
+                    let startOffset = (dir > 0 ? w : -w)
+                    UIView.animate(
+                        withDuration: 0.42,
+                        delay: 0,
+                        usingSpringWithDamping: adjacentHasTarget ? 0.85 : 0.58,
+                        initialSpringVelocity: adjacentHasTarget ? 0.4 : 0.75,
+                        animations: {
+                            self.artworkContainer.transform = .identity
+                            self.artworkContainer.alpha = 1
+                            self.trackInfoStack.alpha = 1
+                            self.adjacentArtworkContainer?.transform = CGAffineTransform(translationX: startOffset, y: 0).scaledBy(x: 0.90, y: 0.90)
+                            self.adjacentArtworkContainer?.alpha = 0
+                        },
+                        completion: { _ in
+                            self.cleanupAdjacentArtwork()
+                        }
+                    )
+                }
+            }
+            activePanAxis = .none
+        default:
+            break
+        }
     }
 
     private func setupUI() {
@@ -899,11 +1106,13 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
 
         let transportInk: UIColor = isUsingLegacyChrome ? (Theme.isLight ? .black : .white) : .white
         if pm.isLoading {
-            playPauseButton.isHidden = true
+            playPauseButton.alpha = 0
+            playPauseButton.isUserInteractionEnabled = false
             loadingSpinner.startAnimating()
         } else {
             loadingSpinner.stopAnimating()
-            playPauseButton.isHidden = false
+            playPauseButton.alpha = 1
+            playPauseButton.isUserInteractionEnabled = true
             playPauseButton.setImage(IconFactory.image(pm.isPlaying ? .pause : .play, size: 50, color: transportInk, style: .modern), for: .normal)
             playPauseButton.tintColor = transportInk
         }

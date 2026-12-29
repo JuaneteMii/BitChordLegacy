@@ -9,6 +9,7 @@ final class NowPlayingTransitionDelegate: NSObject, UIViewControllerTransitionin
     weak var tabBarView: UIView?
     weak var miniPlayerView: MiniPlayerBar?
     var miniPlayerFrame: CGRect = .zero
+    var interactionController: UIPercentDrivenInteractiveTransition?
 
     func animationController(
         forPresented presented: UIViewController,
@@ -30,6 +31,12 @@ final class NowPlayingTransitionDelegate: NSObject, UIViewControllerTransitionin
             tabBarView: tabBarView,
             miniPlayerView: miniPlayerView
         )
+    }
+
+    func interactionControllerForDismissal(
+        using animator: UIViewControllerAnimatedTransitioning
+    ) -> UIViewControllerInteractiveTransitioning? {
+        return interactionController
     }
 }
 
@@ -235,13 +242,25 @@ private final class NowPlayingSpringAnimator: NSObject, UIViewControllerAnimated
                     }
                 },
                 completion: { _ in
+                    let cancelled = transitionContext.transitionWasCancelled
                     morphWrapper?.removeFromSuperview()
                     playerArtView?.alpha = 1
                     playerShadowContainer?.layer.shadowOpacity = 0.55
                     miniArtView?.alpha = 1
-                    dim?.removeFromSuperview()
-                    fromVC.view.alpha = 1
-                    transitionContext.completeTransition(!transitionContext.transitionWasCancelled)
+                    if cancelled {
+                        fromVC.view.frame = fullBounds
+                        fromVC.view.layer.cornerRadius = 0
+                        fromVC.view.alpha = 1
+                        dim?.alpha = 1
+                        toVC.view.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
+                        self.tabBarView?.transform = CGAffineTransform(translationX: 0, y: 120)
+                        self.miniPlayerView?.transform = CGAffineTransform(translationX: 0, y: 120)
+                        self.miniPlayerView?.alpha = 0
+                    } else {
+                        dim?.removeFromSuperview()
+                        fromVC.view.alpha = 1
+                    }
+                    transitionContext.completeTransition(!cancelled)
                 }
             )
         }
