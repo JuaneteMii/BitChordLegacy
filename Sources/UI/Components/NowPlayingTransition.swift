@@ -49,13 +49,29 @@ final class NowPlayingTransitionDelegate: NSObject, UIViewControllerTransitionin
         )
     }
 
+    private func resolvedMiniRect(in container: UIView) -> CGRect {
+        if let mini = miniPlayerView, let sup = mini.superview, mini.bounds.height > 0 {
+            // UIView.center and UIView.bounds are unaffected by CGAffineTransform,
+            // so this stays 100% accurate even after iPad rotation while the player is open.
+            let restingCenter = sup.convert(mini.center, to: container)
+            return CGRect(
+                x: restingCenter.x - mini.bounds.width * 0.5,
+                y: restingCenter.y - mini.bounds.height * 0.5,
+                width: mini.bounds.width,
+                height: mini.bounds.height
+            )
+        }
+        let fullBounds = container.bounds
+        return miniPlayerFrame.height > 0
+            ? miniPlayerFrame
+            : CGRect(x: 0, y: fullBounds.height - 110, width: fullBounds.width, height: 60)
+    }
+
     func beginInteractiveDismiss(from vc: UIViewController) {
         guard activeSession == nil, let container = vc.view.superview else { return }
 
         let fullBounds = container.bounds
-        let targetMiniRect = miniPlayerFrame.height > 0
-            ? miniPlayerFrame
-            : CGRect(x: 0, y: fullBounds.height - 110, width: fullBounds.width, height: 60)
+        let targetMiniRect = resolvedMiniRect(in: container)
 
         let miniArtView = miniPlayerView?.miniArtworkImageView
         let miniArtRect: CGRect = {
@@ -300,9 +316,20 @@ private final class NowPlayingSpringAnimator: NSObject, UIViewControllerAnimated
 
         let duration = transitionDuration(using: transitionContext)
         let fullBounds = container.bounds
-        let targetMiniRect = miniRect.height > 0
-            ? miniRect
-            : CGRect(x: 0, y: fullBounds.height - 110, width: fullBounds.width, height: 60)
+        let targetMiniRect: CGRect = {
+            if let mini = miniPlayerView, let sup = mini.superview, mini.bounds.height > 0 {
+                let restingCenter = sup.convert(mini.center, to: container)
+                return CGRect(
+                    x: restingCenter.x - mini.bounds.width * 0.5,
+                    y: restingCenter.y - mini.bounds.height * 0.5,
+                    width: mini.bounds.width,
+                    height: mini.bounds.height
+                )
+            }
+            return miniRect.height > 0
+                ? miniRect
+                : CGRect(x: 0, y: fullBounds.height - 110, width: fullBounds.width, height: 60)
+        }()
 
         let miniArtView = miniPlayerView?.miniArtworkImageView
         let miniArtRect: CGRect = {
@@ -319,12 +346,14 @@ private final class NowPlayingSpringAnimator: NSObject, UIViewControllerAnimated
 
         if presenting {
             let dim = UIView(frame: fullBounds)
+            dim.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             dim.backgroundColor = UIColor(white: 0, alpha: 0.36)
             dim.alpha = 0
             dim.tag = 9942
             container.addSubview(dim)
 
             toVC.view.frame = fullBounds
+            toVC.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             toVC.view.layoutIfNeeded()
 
             let morphTarget = toVC as? NowPlayingArtworkMorphTarget

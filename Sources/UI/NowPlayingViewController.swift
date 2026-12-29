@@ -41,6 +41,8 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
 
     var forceCompactPhoneLayout: Bool = false
     var onCustomDismiss: (() -> Void)?
+    var onCustomInteractiveDrag: ((CGFloat) -> Void)?
+    var onCustomInteractiveEnd: ((Bool, CGFloat) -> Void)?
 
     private var isLegacyPlayer: Bool {
         return LibraryStore.shared.legacyPlayerStyle
@@ -233,6 +235,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         }
         adjacentHasTarget = true
 
+        let artParent = artworkContainer.superview ?? view!
         let wrap = UIView(frame: artworkContainer.frame)
         wrap.layer.shadowColor = UIColor.black.cgColor
         wrap.layer.shadowOpacity = 0.45
@@ -247,10 +250,11 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         img.image = IconFactory.artworkPlaceholder
         wrap.addSubview(img)
 
-        let offset = (dir > 0 ? view.bounds.width : -view.bounds.width)
+        let slideW = isPad ? max(artworkContainer.bounds.width + 64, 340) : max(artParent.bounds.width, 320)
+        let offset = (dir > 0 ? slideW : -slideW)
         wrap.transform = CGAffineTransform(translationX: offset, y: 0).scaledBy(x: 0.90, y: 0.90)
         wrap.alpha = 0.65
-        view.insertSubview(wrap, aboveSubview: artworkContainer)
+        artParent.insertSubview(wrap, aboveSubview: artworkContainer)
 
         adjacentArtworkContainer = wrap
         adjacentArtworkImageView = img
@@ -280,8 +284,10 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         case .changed:
             if activePanAxis == .none {
                 if abs(tr.x) < 6 && abs(tr.y) < 6 { return }
-                let touchInArt = artworkContainer.frame.insetBy(dx: -24, dy: -24).contains(pan.location(in: view))
-                if mode == .artwork && !isPad && touchInArt && abs(tr.x) > abs(tr.y) {
+                let artParent = artworkContainer.superview ?? view!
+                let touchInArt = artworkContainer.frame.insetBy(dx: -24, dy: -24).contains(pan.location(in: artParent))
+                let canSwipeArt = (mode == .artwork || isPad)
+                if canSwipeArt && touchInArt && abs(tr.x) > abs(tr.y) {
                     activePanAxis = .horizontalArtwork
                 } else if tr.y > 0 && abs(tr.y) >= abs(tr.x) {
                     activePanAxis = .verticalDismiss
@@ -297,6 +303,8 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 let progress = min(max(tr.y / 300.0, 0.0), 1.0)
                 if let td = transitioningDelegate as? NowPlayingTransitionDelegate, td.isInteractiveDismissActive {
                     td.updateInteractiveDismiss(progress: progress)
+                } else if let onDrag = onCustomInteractiveDrag {
+                    onDrag(max(0, tr.y))
                 } else {
                     let dy = max(0, tr.y)
                     let scale = max(0.92, 1.0 - dy / 1400.0)
@@ -307,7 +315,8 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 if dir != adjacentDirection {
                     prepareAdjacentArtwork(direction: dir)
                 }
-                let w = max(view.bounds.width, 320)
+                let artParent = artworkContainer.superview ?? view!
+                let w = isPad ? max(artworkContainer.bounds.width + 64, 340) : max(artParent.bounds.width, 320)
                 if adjacentHasTarget {
                     let ratio = min(abs(tr.x) / w, 1.0)
                     let curScale = 1.0 - ratio * 0.10
@@ -331,15 +340,18 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 let shouldFinish = (pan.state == .ended) && (progress > 0.28 || vel.y > 420)
                 if let td = transitioningDelegate as? NowPlayingTransitionDelegate, td.isInteractiveDismissActive {
                     td.finishInteractiveDismiss(shouldDismiss: shouldFinish, velocityY: vel.y)
+                } else if let onEnd = onCustomInteractiveEnd {
+                    onEnd(shouldFinish, vel.y)
                 } else if shouldFinish {
-                    dismiss(animated: true)
+                    if let custom = onCustomDismiss { custom() } else { dismiss(animated: true) }
                 } else {
                     UIView.animate(withDuration: 0.38, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0.5, animations: {
                         self.view.transform = .identity
                     })
                 }
             } else if activePanAxis == .horizontalArtwork {
-                let w = max(view.bounds.width, 320)
+                let artParent = artworkContainer.superview ?? view!
+                let w = isPad ? max(artworkContainer.bounds.width + 64, 340) : max(artParent.bounds.width, 320)
                 let dir = adjacentDirection
                 let shouldCommit = (pan.state == .ended) && adjacentHasTarget && (abs(tr.x) > w * 0.28 || (dir > 0 ? vel.x < -450 : vel.x > 450))
                 if shouldCommit {

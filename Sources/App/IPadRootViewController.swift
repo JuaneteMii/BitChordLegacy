@@ -23,6 +23,7 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
 
     // Modern bottom MiniPlayer (full width of content pane)
     private let modernMiniPlayer = MiniPlayerBar()
+    private let playerTransition = NowPlayingTransitionDelegate()
 
     // Classic iOS 12/13 unified bottom bar (tabs on left + docked MiniPlayer on bottom-right)
     private let classicBottomBar = UIView()
@@ -107,9 +108,15 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
         // 2. Modern MiniPlayer (docked at bottom of content pane)
         modernMiniPlayer.translatesAutoresizingMaskIntoConstraints = false
         modernMiniPlayer.onTap = { [weak self] in
+            guard let self = self else { return }
+            self.playerTransition.presentingRootView = self.view
+            self.playerTransition.tabBarView = nil
+            self.playerTransition.miniPlayerView = self.modernMiniPlayer
+            self.playerTransition.miniPlayerFrame = self.modernMiniPlayer.frame
             let nowPlaying = NowPlayingViewController()
-            nowPlaying.modalPresentationStyle = .fullScreen
-            self?.present(nowPlaying, animated: true)
+            nowPlaying.modalPresentationStyle = .custom
+            nowPlaying.transitioningDelegate = self.playerTransition
+            self.present(nowPlaying, animated: true)
         }
 
         // 3. Modern Left Sidebar + Portrait dim backdrop
@@ -491,6 +498,25 @@ final class IPadRootViewController: UIViewController, UITableViewDataSource, UIT
             legacy13.forceCompactPhoneLayout = true
             legacy13.onCustomDismiss = { [weak self] in
                 self?.dismissRightSidePlayerSheet()
+            }
+            legacy13.onCustomInteractiveDrag = { [weak self] dy in
+                guard let self = self else { return }
+                let clamped = max(0, dy)
+                let h = max(self.view.bounds.height, 400)
+                let p = min(clamped / h, 1.0)
+                self.sideSheetContainer.transform = CGAffineTransform(translationX: 0, y: clamped)
+                self.sideSheetDimView.alpha = max(0, 1.0 - p * 1.2)
+            }
+            legacy13.onCustomInteractiveEnd = { [weak self] shouldDismiss, _ in
+                guard let self = self else { return }
+                if shouldDismiss {
+                    self.dismissRightSidePlayerSheet()
+                } else {
+                    UIView.animate(withDuration: 0.38, delay: 0, usingSpringWithDamping: 0.88, initialSpringVelocity: 0.4, options: [.curveEaseOut]) {
+                        self.sideSheetContainer.transform = .identity
+                        self.sideSheetDimView.alpha = 1
+                    }
+                }
             }
             playerVC = legacy13
         }
