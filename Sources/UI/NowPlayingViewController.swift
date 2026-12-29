@@ -3,7 +3,13 @@ import MediaPlayer
 import UIKit
 
 /// Apple Music / BitChord-inspired full-screen Now Playing view controller (100% UIKit, iOS 12.0+).
-final class NowPlayingViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+final class NowPlayingViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, NowPlayingArtworkMorphTarget {
+    var morphArtworkView: UIImageView {
+        return (mode == .artwork || isPad) ? artworkImageView : compactArtwork
+    }
+    var morphArtworkShadowContainer: UIView? {
+        return (mode == .artwork || isPad) ? artworkContainer : nil
+    }
     private enum OverlayMode {
         case artwork
         case lyrics
@@ -1056,20 +1062,44 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         }
 
         let reduceAnim = LibraryStore.shared.reduceAnimations
+        let animDuration: TimeInterval = reduceAnim ? 0.01 : 0.46
+        var morphWrapper: UIView?
         var morphView: UIImageView?
         if !reduceAnim {
             view.layoutIfNeeded()
             let largeFrame = artworkImageView.convert(artworkImageView.bounds, to: view)
             let smallFrame = compactArtwork.convert(compactArtwork.bounds, to: view)
             if largeFrame.width > 20 && smallFrame.width > 20 {
-                let mv = UIImageView(image: artworkImageView.image ?? compactArtwork.image)
+                let wrap = UIView(frame: showingOverlay ? largeFrame : smallFrame)
+                wrap.layer.shadowColor = UIColor.black.cgColor
+                wrap.layer.shadowRadius = 22
+                wrap.layer.shadowOffset = CGSize(width: 0, height: 14)
+                let startShadow: Float = showingOverlay ? 0.55 : 0.0
+                let endShadow: Float = showingOverlay ? 0.0 : 0.55
+                wrap.layer.shadowOpacity = startShadow
+
+                let mv = UIImageView(frame: wrap.bounds)
+                mv.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                mv.image = artworkImageView.image ?? compactArtwork.image
                 mv.contentMode = .scaleAspectFill
                 mv.clipsToBounds = true
-                mv.frame = showingOverlay ? largeFrame : smallFrame
                 mv.layer.cornerRadius = showingOverlay ? 12 : 8
-                view.addSubview(mv)
+                wrap.addSubview(mv)
+                view.addSubview(wrap)
+
+                // Smooth progressive shadow fade during the morph (no sudden pop!)
+                let shadowAnim = CABasicAnimation(keyPath: "shadowOpacity")
+                shadowAnim.fromValue = startShadow
+                shadowAnim.toValue = endShadow
+                shadowAnim.duration = animDuration * 0.85
+                shadowAnim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                wrap.layer.add(shadowAnim, forKey: "bclOverlayShadowFade")
+                wrap.layer.shadowOpacity = endShadow
+
+                morphWrapper = wrap
                 morphView = mv
                 artworkImageView.alpha = 0
+                artworkContainer.layer.shadowOpacity = 0
                 compactArtwork.alpha = 0
             }
         }
@@ -1091,10 +1121,10 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         }
 
         UIView.animate(
-            withDuration: reduceAnim ? 0.01 : 0.38,
+            withDuration: animDuration,
             delay: 0,
-            usingSpringWithDamping: 0.86,
-            initialSpringVelocity: 0.45,
+            usingSpringWithDamping: 0.88,
+            initialSpringVelocity: 0.35,
             options: [.allowUserInteraction],
             animations: {
                 self.artworkContainer.alpha = showingOverlay ? 0 : 1
@@ -1103,11 +1133,11 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 self.compactHeader.alpha = showingOverlay ? 1 : 0
                 self.queueHeaderBar.alpha = showQueueHeader ? 1 : 0
 
-                if let mv = morphView {
+                if let wrap = morphWrapper, let mv = morphView {
                     let targetFrame = showingOverlay
                         ? self.compactArtwork.convert(self.compactArtwork.bounds, to: self.view)
                         : self.artworkImageView.convert(self.artworkImageView.bounds, to: self.view)
-                    mv.frame = targetFrame
+                    wrap.frame = targetFrame
                     mv.layer.cornerRadius = showingOverlay ? 8 : 12
                 }
 
@@ -1118,8 +1148,9 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 self.queueToggleButton.tintColor = (self.mode == .queue) ? .black : UIColor(white: 1.0, alpha: 0.72)
             },
             completion: { _ in
-                morphView?.removeFromSuperview()
+                morphWrapper?.removeFromSuperview()
                 self.artworkImageView.alpha = 1
+                self.artworkContainer.layer.shadowOpacity = showingOverlay ? 0 : 0.55
                 self.compactArtwork.alpha = 1
                 self.artworkContainer.isHidden = showingOverlay
                 self.trackInfoStack.isHidden = showingOverlay

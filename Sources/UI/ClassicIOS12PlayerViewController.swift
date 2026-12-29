@@ -8,7 +8,9 @@ import UIKit
 /// - Always uses authentic iOS 12 Apple Music icons regardless of global icon setting
 /// - Scroll down to reveal Shuffle / Repeat pills and "Up Next / A continuación" queue
 /// - Plain scrollable Lyrics sheet accessible from the ••• menu (matching iOS 12 Apple Music)
-final class ClassicIOS12PlayerViewController: UIViewController, UITableViewDataSource, UITableViewDelegate {
+final class ClassicIOS12PlayerViewController: UIViewController, UITableViewDataSource, UITableViewDelegate, NowPlayingArtworkMorphTarget {
+    var morphArtworkView: UIImageView { artworkImageView }
+    var morphArtworkShadowContainer: UIView? { artworkShadowView }
     var embeddedInSideSheet: Bool = false
     var onCustomDismiss: (() -> Void)?
 

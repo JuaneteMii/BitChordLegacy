@@ -2,6 +2,7 @@ import UIKit
 
 final class MiniPlayerBar: UIView {
     var onTap: (() -> Void)?
+    var miniArtworkImageView: UIImageView { artworkView }
 
     private let blurView = UIVisualEffectView(effect: UIBlurEffect(style: .dark))
     private let topDivider = UIView()
