@@ -120,6 +120,7 @@ final class MainTabBarController: UITabBarController {
         miniPlayer.translatesAutoresizingMaskIntoConstraints = false
         miniPlayer.onTap = { [weak self] in
             guard let self = self else { return }
+            self.playerTransition.presentingRootView = self.view
             self.playerTransition.tabBarView = self.tabBar
             self.playerTransition.miniPlayerView = self.miniPlayer
             self.playerTransition.miniPlayerFrame = self.miniPlayer.frame

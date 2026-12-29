@@ -199,7 +199,6 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
 
     private enum PanAxis { case none, verticalDismiss, horizontalArtwork }
     private var activePanAxis: PanAxis = .none
-    private var interactiveDismiss: UIPercentDrivenInteractiveTransition?
     private var adjacentArtworkContainer: UIView?
     private var adjacentArtworkImageView: UIImageView?
     private var adjacentImageTask: URLSessionDataTask?
@@ -271,8 +270,9 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
     }
 
     @objc private func handlePlayerPan(_ pan: UIPanGestureRecognizer) {
-        let tr = pan.translation(in: view)
-        let vel = pan.velocity(in: view)
+        let coordView = view.window ?? view.superview ?? view
+        let tr = pan.translation(in: coordView)
+        let vel = pan.velocity(in: coordView)
 
         switch pan.state {
         case .began:
@@ -286,14 +286,7 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 } else if tr.y > 0 && abs(tr.y) >= abs(tr.x) {
                     activePanAxis = .verticalDismiss
                     if let td = transitioningDelegate as? NowPlayingTransitionDelegate {
-                        let inter = UIPercentDrivenInteractiveTransition()
-                        inter.completionCurve = .easeInOut
-                        interactiveDismiss = inter
-                        td.interactionController = inter
-                        dismiss(animated: true) { [weak td, weak self] in
-                            td?.interactionController = nil
-                            self?.interactiveDismiss = nil
-                        }
+                        td.beginInteractiveDismiss(from: self)
                     }
                 } else {
                     return
@@ -301,9 +294,9 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             }
 
             if activePanAxis == .verticalDismiss {
-                let progress = min(max(tr.y / 320.0, 0.0), 1.0)
-                if let inter = interactiveDismiss {
-                    inter.update(progress)
+                let progress = min(max(tr.y / 300.0, 0.0), 1.0)
+                if let td = transitioningDelegate as? NowPlayingTransitionDelegate, td.isInteractiveDismissActive {
+                    td.updateInteractiveDismiss(progress: progress)
                 } else {
                     let dy = max(0, tr.y)
                     let scale = max(0.92, 1.0 - dy / 1400.0)
@@ -334,14 +327,10 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
 
         case .ended, .cancelled:
             if activePanAxis == .verticalDismiss {
-                let progress = min(max(tr.y / 320.0, 0.0), 1.0)
+                let progress = min(max(tr.y / 300.0, 0.0), 1.0)
                 let shouldFinish = (pan.state == .ended) && (progress > 0.28 || vel.y > 420)
-                if let inter = interactiveDismiss {
-                    if shouldFinish { inter.finish() } else { inter.cancel() }
-                    if let td = transitioningDelegate as? NowPlayingTransitionDelegate {
-                        td.interactionController = nil
-                    }
-                    interactiveDismiss = nil
+                if let td = transitioningDelegate as? NowPlayingTransitionDelegate, td.isInteractiveDismissActive {
+                    td.finishInteractiveDismiss(shouldDismiss: shouldFinish, velocityY: vel.y)
                 } else if shouldFinish {
                     dismiss(animated: true)
                 } else {

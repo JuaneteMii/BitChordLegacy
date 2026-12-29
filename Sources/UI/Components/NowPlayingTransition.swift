@@ -6,10 +6,228 @@ protocol NowPlayingArtworkMorphTarget: AnyObject {
 }
 
 final class NowPlayingTransitionDelegate: NSObject, UIViewControllerTransitioningDelegate {
+    weak var presentingRootView: UIView?
     weak var tabBarView: UIView?
     weak var miniPlayerView: MiniPlayerBar?
     var miniPlayerFrame: CGRect = .zero
-    var interactionController: UIPercentDrivenInteractiveTransition?
+
+    // MARK: - Direct 1:1 Finger-Tracked Interactive Dismiss (Zero CALayer.speed=0 / Zero Black Screen)
+
+    private struct InteractiveSession {
+        weak var vc: UIViewController?
+        weak var container: UIView?
+        weak var dimView: UIView?
+        weak var playerArtView: UIImageView?
+        weak var playerShadowContainer: UIView?
+        weak var miniArtView: UIImageView?
+        var morphWrapper: UIView?
+        var morphImage: UIImageView?
+        var fullBounds: CGRect
+        var targetMiniRect: CGRect
+        var startArtRect: CGRect
+        var miniArtRect: CGRect
+        var startShadowOpacity: Float
+        var isFinishing: Bool = false
+    }
+
+    private var activeSession: InteractiveSession?
+
+    var isInteractiveDismissActive: Bool {
+        activeSession != nil
+    }
+
+    private func lerp(_ a: CGFloat, _ b: CGFloat, _ t: CGFloat) -> CGFloat {
+        return a + (b - a) * t
+    }
+
+    private func lerpRect(_ a: CGRect, _ b: CGRect, _ t: CGFloat) -> CGRect {
+        return CGRect(
+            x: lerp(a.origin.x, b.origin.x, t),
+            y: lerp(a.origin.y, b.origin.y, t),
+            width: lerp(a.size.width, b.size.width, t),
+            height: lerp(a.size.height, b.size.height, t)
+        )
+    }
+
+    func beginInteractiveDismiss(from vc: UIViewController) {
+        guard activeSession == nil, let container = vc.view.superview else { return }
+
+        let fullBounds = container.bounds
+        let targetMiniRect = miniPlayerFrame.height > 0
+            ? miniPlayerFrame
+            : CGRect(x: 0, y: fullBounds.height - 110, width: fullBounds.width, height: 60)
+
+        let miniArtView = miniPlayerView?.miniArtworkImageView
+        let miniArtRect: CGRect = {
+            if let art = miniArtView {
+                return CGRect(
+                    x: targetMiniRect.origin.x + art.frame.origin.x,
+                    y: targetMiniRect.origin.y + art.frame.origin.y,
+                    width: art.frame.width > 0 ? art.frame.width : 42,
+                    height: art.frame.height > 0 ? art.frame.height : 42
+                )
+            }
+            return CGRect(x: 10, y: targetMiniRect.origin.y + 9, width: 42, height: 42)
+        }()
+
+        let morphTarget = vc as? NowPlayingArtworkMorphTarget
+        let playerArtView = morphTarget?.morphArtworkView
+        let playerShadowContainer = morphTarget?.morphArtworkShadowContainer
+        let startArtRect = playerArtView?.convert(playerArtView?.bounds ?? .zero, to: container) ?? .zero
+        let startShadow = playerShadowContainer?.layer.shadowOpacity ?? 0.55
+
+        var morphWrapper: UIView?
+        var morphImage: UIImageView?
+        if !LibraryStore.shared.reduceAnimations && startArtRect.width > 24 {
+            let wrap = UIView(frame: startArtRect)
+            wrap.isUserInteractionEnabled = false
+            wrap.layer.shadowColor = UIColor.black.cgColor
+            wrap.layer.shadowOpacity = startShadow
+            wrap.layer.shadowRadius = 20
+            wrap.layer.shadowOffset = CGSize(width: 0, height: 12)
+
+            let img = UIImageView(frame: wrap.bounds)
+            img.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            img.contentMode = .scaleAspectFill
+            img.clipsToBounds = true
+            img.layer.cornerRadius = startArtRect.width > 100 ? 12 : 8
+            img.image = playerArtView?.image ?? miniArtView?.image ?? IconFactory.artworkPlaceholder
+            wrap.addSubview(img)
+
+            container.addSubview(wrap)
+            morphWrapper = wrap
+            morphImage = img
+
+            playerArtView?.alpha = 0
+            playerShadowContainer?.layer.shadowOpacity = 0
+            miniArtView?.alpha = 0
+        }
+
+        vc.view.clipsToBounds = true
+
+        activeSession = InteractiveSession(
+            vc: vc,
+            container: container,
+            dimView: container.viewWithTag(9942),
+            playerArtView: playerArtView,
+            playerShadowContainer: playerShadowContainer,
+            miniArtView: miniArtView,
+            morphWrapper: morphWrapper,
+            morphImage: morphImage,
+            fullBounds: fullBounds,
+            targetMiniRect: targetMiniRect,
+            startArtRect: startArtRect,
+            miniArtRect: miniArtRect,
+            startShadowOpacity: startShadow,
+            isFinishing: false
+        )
+    }
+
+    func updateInteractiveDismiss(progress rawProgress: CGFloat) {
+        guard let session = activeSession, !session.isFinishing, let vc = session.vc else { return }
+        let p = min(max(rawProgress, 0.0), 1.0)
+
+        let dy = lerp(0, session.targetMiniRect.origin.y, p)
+        vc.view.transform = CGAffineTransform(translationX: 0, y: dy)
+        vc.view.layer.cornerRadius = lerp(0, 18, p)
+        vc.view.alpha = max(0.0, 1.0 - p * 1.15)
+
+        session.dimView?.alpha = 1.0 - p
+
+        let bgScale = lerp(0.95, 1.0, p)
+        presentingRootView?.transform = CGAffineTransform(scaleX: bgScale, y: bgScale)
+
+        let barShift = lerp(120, 0, p)
+        tabBarView?.transform = CGAffineTransform(translationX: 0, y: barShift)
+        miniPlayerView?.transform = CGAffineTransform(translationX: 0, y: barShift)
+        miniPlayerView?.alpha = min(1.0, p * 1.2)
+
+        if let wrap = session.morphWrapper, let img = session.morphImage {
+            wrap.frame = lerpRect(session.startArtRect, session.miniArtRect, p)
+            img.layer.cornerRadius = lerp(session.startArtRect.width > 100 ? 12 : 8, 7, p)
+            wrap.layer.shadowOpacity = Float(lerp(CGFloat(session.startShadowOpacity), 0.0, min(1.0, p * 1.25)))
+        }
+    }
+
+    func finishInteractiveDismiss(shouldDismiss: Bool, velocityY: CGFloat) {
+        guard var session = activeSession, !session.isFinishing else { return }
+        session.isFinishing = true
+        activeSession = session
+
+        guard let vc = session.vc else {
+            session.morphWrapper?.removeFromSuperview()
+            activeSession = nil
+            return
+        }
+
+        let duration: TimeInterval = LibraryStore.shared.reduceAnimations ? 0.01 : 0.44
+        let springVelocity = min(max(abs(velocityY) / 900.0, 0.25), 1.2)
+
+        if let wrap = session.morphWrapper {
+            let fromShadow = wrap.layer.shadowOpacity
+            let toShadow: Float = shouldDismiss ? 0.0 : session.startShadowOpacity
+            let anim = CABasicAnimation(keyPath: "shadowOpacity")
+            anim.fromValue = fromShadow
+            anim.toValue = toShadow
+            anim.duration = duration * 0.8
+            anim.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            wrap.layer.add(anim, forKey: "bclShadowFade")
+            wrap.layer.shadowOpacity = toShadow
+        }
+
+        UIView.animate(
+            withDuration: duration,
+            delay: 0,
+            usingSpringWithDamping: shouldDismiss ? 0.90 : 0.86,
+            initialSpringVelocity: springVelocity,
+            options: [.curveEaseOut, .allowUserInteraction],
+            animations: {
+                if shouldDismiss {
+                    vc.view.transform = CGAffineTransform(translationX: 0, y: session.targetMiniRect.origin.y)
+                    vc.view.layer.cornerRadius = 18
+                    vc.view.alpha = 0
+                    session.dimView?.alpha = 0
+                    self.presentingRootView?.transform = .identity
+                    self.tabBarView?.transform = .identity
+                    self.miniPlayerView?.transform = .identity
+                    self.miniPlayerView?.alpha = 1
+                    if let wrap = session.morphWrapper, let img = session.morphImage {
+                        wrap.frame = session.miniArtRect
+                        img.layer.cornerRadius = 7
+                    }
+                } else {
+                    vc.view.transform = .identity
+                    vc.view.layer.cornerRadius = 0
+                    vc.view.alpha = 1
+                    session.dimView?.alpha = 1
+                    self.presentingRootView?.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
+                    self.tabBarView?.transform = CGAffineTransform(translationX: 0, y: 120)
+                    self.miniPlayerView?.transform = CGAffineTransform(translationX: 0, y: 120)
+                    self.miniPlayerView?.alpha = 0
+                    if let wrap = session.morphWrapper, let img = session.morphImage {
+                        wrap.frame = session.startArtRect
+                        img.layer.cornerRadius = session.startArtRect.width > 100 ? 12 : 8
+                    }
+                }
+            },
+            completion: { _ in
+                session.morphWrapper?.removeFromSuperview()
+                session.playerArtView?.alpha = 1
+                session.playerShadowContainer?.layer.shadowOpacity = session.startShadowOpacity
+                session.miniArtView?.alpha = 1
+                self.activeSession = nil
+
+                if shouldDismiss {
+                    session.dimView?.removeFromSuperview()
+                    vc.view.transform = .identity
+                    vc.view.alpha = 1
+                    vc.dismiss(animated: false)
+                }
+            }
+        )
+    }
+
+    // MARK: - UIViewControllerTransitioningDelegate (Tap-to-Open & Tap-to-Close)
 
     func animationController(
         forPresented presented: UIViewController,
@@ -31,12 +249,6 @@ final class NowPlayingTransitionDelegate: NSObject, UIViewControllerTransitionin
             tabBarView: tabBarView,
             miniPlayerView: miniPlayerView
         )
-    }
-
-    func interactionControllerForDismissal(
-        using animator: UIViewControllerAnimatedTransitioning
-    ) -> UIViewControllerInteractiveTransitioning? {
-        return interactionController
     }
 }
 
@@ -84,8 +296,7 @@ private final class NowPlayingSpringAnimator: NSObject, UIViewControllerAnimated
 
         let miniArtView = miniPlayerView?.miniArtworkImageView
         let miniArtRect: CGRect = {
-            if let mini = miniPlayerView, let art = miniArtView {
-                // Compute resting frame of the mini artwork inside targetMiniRect
+            if let art = miniArtView {
                 return CGRect(
                     x: targetMiniRect.origin.x + art.frame.origin.x,
                     y: targetMiniRect.origin.y + art.frame.origin.y,
@@ -103,7 +314,6 @@ private final class NowPlayingSpringAnimator: NSObject, UIViewControllerAnimated
             dim.tag = 9942
             container.addSubview(dim)
 
-            // Layout destination full-screen once to read its exact target artwork frame
             toVC.view.frame = fullBounds
             toVC.view.layoutIfNeeded()
 
@@ -137,11 +347,11 @@ private final class NowPlayingSpringAnimator: NSObject, UIViewControllerAnimated
                 miniArtView?.alpha = 0
             }
 
-            // Start player transformed cleanly from the MiniPlayer bar
-            toVC.view.frame = targetMiniRect
-            toVC.view.layer.cornerRadius = 10
+            toVC.view.frame = fullBounds
+            toVC.view.transform = CGAffineTransform(translationX: 0, y: targetMiniRect.origin.y)
+            toVC.view.layer.cornerRadius = 18
             toVC.view.clipsToBounds = true
-            toVC.view.alpha = 0.2
+            toVC.view.alpha = 0.0
             container.addSubview(toVC.view)
 
             if let wrap = morphWrapper {
@@ -162,7 +372,7 @@ private final class NowPlayingSpringAnimator: NSObject, UIViewControllerAnimated
                     self.miniPlayerView?.transform = CGAffineTransform(translationX: 0, y: 120)
                     self.miniPlayerView?.alpha = 0
 
-                    toVC.view.frame = fullBounds
+                    toVC.view.transform = .identity
                     toVC.view.layer.cornerRadius = 0
                     toVC.view.alpha = 1
 
@@ -213,10 +423,6 @@ private final class NowPlayingSpringAnimator: NSObject, UIViewControllerAnimated
                 animateShadowOpacity(wrap.layer, from: wrap.layer.shadowOpacity, to: 0, duration: duration * 0.75)
             }
 
-            // Normalize any swipe-down transform onto frame so the shrink-to-MiniPlayer animation is completely seamless
-            let currentFrame = fromVC.view.frame
-            fromVC.view.transform = .identity
-            fromVC.view.frame = currentFrame
             fromVC.view.clipsToBounds = true
 
             UIView.animate(
@@ -232,8 +438,8 @@ private final class NowPlayingSpringAnimator: NSObject, UIViewControllerAnimated
                     self.miniPlayerView?.transform = .identity
                     self.miniPlayerView?.alpha = 1
 
-                    fromVC.view.frame = targetMiniRect
-                    fromVC.view.layer.cornerRadius = 10
+                    fromVC.view.transform = CGAffineTransform(translationX: 0, y: targetMiniRect.origin.y)
+                    fromVC.view.layer.cornerRadius = 18
                     fromVC.view.alpha = 0.0
 
                     if let wrap = morphWrapper, let img = morphImage {
@@ -242,25 +448,14 @@ private final class NowPlayingSpringAnimator: NSObject, UIViewControllerAnimated
                     }
                 },
                 completion: { _ in
-                    let cancelled = transitionContext.transitionWasCancelled
                     morphWrapper?.removeFromSuperview()
                     playerArtView?.alpha = 1
                     playerShadowContainer?.layer.shadowOpacity = 0.55
                     miniArtView?.alpha = 1
-                    if cancelled {
-                        fromVC.view.frame = fullBounds
-                        fromVC.view.layer.cornerRadius = 0
-                        fromVC.view.alpha = 1
-                        dim?.alpha = 1
-                        toVC.view.transform = CGAffineTransform(scaleX: 0.95, y: 0.95)
-                        self.tabBarView?.transform = CGAffineTransform(translationX: 0, y: 120)
-                        self.miniPlayerView?.transform = CGAffineTransform(translationX: 0, y: 120)
-                        self.miniPlayerView?.alpha = 0
-                    } else {
-                        dim?.removeFromSuperview()
-                        fromVC.view.alpha = 1
-                    }
-                    transitionContext.completeTransition(!cancelled)
+                    dim?.removeFromSuperview()
+                    fromVC.view.transform = .identity
+                    fromVC.view.alpha = 1
+                    transitionContext.completeTransition(!transitionContext.transitionWasCancelled)
                 }
             )
         }
