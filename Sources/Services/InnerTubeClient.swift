@@ -544,6 +544,41 @@ final class InnerTubeClient {
         }
     }
 
+    // MARK: - Prefer Music-Only (Official Studio ATV) Lookup
+
+    func findOfficialAudioVideoId(for track: Track, completion: @escaping (String?) -> Void) {
+        var cleanTitle = track.title
+        let patterns = [
+            "\\([^)]*(official|music\\s*video|video\\s*oficial|lyric|audio|mv|hd|4k|live)[^)]*\\)",
+            "\\[[^\\]]*(official|music\\s*video|video\\s*oficial|lyric|audio|mv|hd|4k|live)[^\\]]*\\]"
+        ]
+        for pat in patterns {
+            if let rx = try? NSRegularExpression(pattern: pat, options: .caseInsensitive) {
+                cleanTitle = rx.stringByReplacingMatches(
+                    in: cleanTitle,
+                    options: [],
+                    range: NSRange(cleanTitle.startIndex..., in: cleanTitle),
+                    withTemplate: ""
+                )
+            }
+        }
+        cleanTitle = cleanTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanTitle.isEmpty else {
+            DispatchQueue.main.async { completion(nil) }
+            return
+        }
+
+        let query = track.artist.isEmpty ? cleanTitle : "\(cleanTitle) \(track.artist)"
+        search(query: query, filter: .songs) { results, _ in
+            let want = cleanTitle.lowercased()
+            let match = results.tracks.first { cand in
+                let ct = cand.title.lowercased()
+                return ct.contains(want) || want.contains(ct)
+            } ?? results.tracks.first
+            completion(match?.id)
+        }
+    }
+
     // MARK: - Stream Resolution (BitChord CleanVisionClient + IOS HLS fallback)
 
     func resolveStream(

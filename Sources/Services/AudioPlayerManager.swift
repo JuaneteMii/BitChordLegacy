@@ -545,17 +545,20 @@ final class AudioPlayerManager {
                 }
 
                 // Start YouTube resolution immediately in parallel
-                InnerTubeClient.shared.resolveStream(
-                    videoId: track.id,
-                    quality: LibraryStore.shared.audioQuality,
-                    startProfileIndex: 0
-                ) { [weak self] ytStream, usedIndex, error in
+                resolveEffectiveYouTubeVideoId(for: track) { [weak self] effectiveId in
                     guard let self = self, self.currentResolutionToken == token else { return }
-                    ytDone = true
-                    cachedYTStream = ytStream
-                    cachedYTProfile = usedIndex
-                    cachedYTError = error
-                    tryFallbackToYouTube()
+                    InnerTubeClient.shared.resolveStream(
+                        videoId: effectiveId,
+                        quality: LibraryStore.shared.audioQuality,
+                        startProfileIndex: 0
+                    ) { [weak self] ytStream, usedIndex, error in
+                        guard let self = self, self.currentResolutionToken == token else { return }
+                        ytDone = true
+                        cachedYTStream = ytStream
+                        cachedYTProfile = usedIndex
+                        cachedYTError = error
+                        tryFallbackToYouTube()
+                    }
                 }
 
                 // Start JioSaavn lookup in parallel (capped at 2.2s so slow JioSaavn never stalls AAC startup)
@@ -586,25 +589,74 @@ final class AudioPlayerManager {
         }
     }
 
-    private func resolveYouTubeAndPlay(track: Track, token: UUID, startProfileIndex: Int) {
-        InnerTubeClient.shared.resolveStream(
-            videoId: track.id,
-            quality: LibraryStore.shared.audioQuality,
-            startProfileIndex: startProfileIndex
-        ) { [weak self] ytStream, usedIndex, error in
-            guard let self = self, self.currentResolutionToken == token else { return }
-            if let stream = ytStream {
-                self.currentProfileIndex = usedIndex
-                self.beginPlayback(stream: stream, for: track, token: token, canRetryYouTube: true)
-            } else {
-                self.isLoading = false
-                self.activeQualityLabel = "Error"
-                NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
-                NotificationCenter.default.post(
-                    name: .playerErrorDidOccur,
-                    object: error?.localizedDescription ?? "Could not play this track."
-                )
+    private func trackLooksLikeMusicVideo(_ track: Track) -> Bool {
+        let titleLow = track.title.lowercased()
+        let markers = ["official video", "music video", "video oficial", "lyric video", "(mv)", "[mv]", "official mv"]
+        if markers.contains(where: { titleLow.contains($0) }) { return true }
+        if let artStr = track.artworkURL?.absoluteString.lowercased(),
+           artStr.contains("i.ytimg.com") || artStr.contains("ytimg.com/vi/") {
+            return true
+        }
+        return false
+    }
+
+    private func resolveEffectiveYouTubeVideoId(for track: Track, completion: @escaping (String) -> Void) {
+        if LibraryStore.shared.preferMusicOnlyVersion && trackLooksLikeMusicVideo(track) {
+            InnerTubeClient.shared.findOfficialAudioVideoId(for: track) { atvId in
+                completion((atvId?.isEmpty == false) ? atvId! : track.id)
             }
+        } else {
+            completion(track.id)
+        }
+    }
+
+    private func resolveYouTubeAndPlay(track: Track, token: UUID, startProfileIndex: Int) {
+        let startResolve: (String) -> Void = { [weak self] vid in
+            guard let self = self, self.currentResolutionToken == token else { return }
+            InnerTubeClient.shared.resolveStream(
+                videoId: vid,
+                quality: LibraryStore.shared.audioQuality,
+                startProfileIndex: startProfileIndex
+            ) { [weak self] ytStream, usedIndex, error in
+                guard let self = self, self.currentResolutionToken == token else { return }
+                if let stream = ytStream {
+                    self.currentProfileIndex = usedIndex
+                    self.beginPlayback(stream: stream, for: track, token: token, canRetryYouTube: true)
+                } else if vid != track.id {
+                    InnerTubeClient.shared.resolveStream(
+                        videoId: track.id,
+                        quality: LibraryStore.shared.audioQuality,
+                        startProfileIndex: startProfileIndex
+                    ) { [weak self] fbStream, fbUsed, fbErr in
+                        guard let self = self, self.currentResolutionToken == token else { return }
+                        if let stream = fbStream {
+                            self.currentProfileIndex = fbUsed
+                            self.beginPlayback(stream: stream, for: track, token: token, canRetryYouTube: true)
+                        } else {
+                            self.isLoading = false
+                            self.activeQualityLabel = "Error"
+                            NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
+                            NotificationCenter.default.post(
+                                name: .playerErrorDidOccur,
+                                object: fbErr?.localizedDescription ?? "Could not play this track."
+                            )
+                        }
+                    }
+                } else {
+                    self.isLoading = false
+                    self.activeQualityLabel = "Error"
+                    NotificationCenter.default.post(name: .playerStateDidChange, object: nil)
+                    NotificationCenter.default.post(
+                        name: .playerErrorDidOccur,
+                        object: error?.localizedDescription ?? "Could not play this track."
+                    )
+                }
+            }
+        }
+        if startProfileIndex == 0 {
+            resolveEffectiveYouTubeVideoId(for: track, completion: startResolve)
+        } else {
+            startResolve(track.id)
         }
     }
 

@@ -55,6 +55,7 @@ final class LibraryStore {
         var externalSources: [ExternalSourceConfig]
         var audioQuality: AudioQualityPreference
         var jioSaavnEnabled: Bool?
+        var preferMusicOnlyVersion: Bool?
         var appLanguage: AppLanguage?
         var originalAudioTrackIDs: [String]?
         var appearanceMode: AppAppearanceMode?
@@ -93,6 +94,9 @@ final class LibraryStore {
         didSet { save() }
     }
     var jioSaavnEnabled: Bool = true {
+        didSet { save() }
+    }
+    var preferMusicOnlyVersion: Bool = true {
         didSet { save() }
     }
     var appLanguage: AppLanguage = .system {
@@ -205,6 +209,7 @@ final class LibraryStore {
         externalSources = state.externalSources
         audioQuality = state.audioQuality
         jioSaavnEnabled = state.jioSaavnEnabled ?? true
+        preferMusicOnlyVersion = state.preferMusicOnlyVersion ?? true
         appLanguage = state.appLanguage ?? .system
         originalAudioTrackIDs = Set(state.originalAudioTrackIDs ?? [])
         appearanceMode = state.appearanceMode ?? .dark
@@ -247,6 +252,7 @@ final class LibraryStore {
             externalSources: externalSources,
             audioQuality: audioQuality,
             jioSaavnEnabled: jioSaavnEnabled,
+            preferMusicOnlyVersion: preferMusicOnlyVersion,
             appLanguage: appLanguage,
             originalAudioTrackIDs: Array(originalAudioTrackIDs),
             appearanceMode: appearanceMode,
@@ -367,6 +373,7 @@ final class LibraryStore {
         externalSources = state.externalSources
         audioQuality = state.audioQuality
         jioSaavnEnabled = state.jioSaavnEnabled ?? true
+        preferMusicOnlyVersion = state.preferMusicOnlyVersion ?? true
         appLanguage = state.appLanguage ?? .system
         originalAudioTrackIDs = Set(state.originalAudioTrackIDs ?? [])
         appearanceMode = state.appearanceMode ?? .dark

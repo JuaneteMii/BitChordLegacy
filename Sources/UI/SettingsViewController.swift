@@ -572,7 +572,7 @@ final class PlaybackSettingsViewController: UIViewController, UITableViewDataSou
         ])
     }
 
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { return 4 }
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { return 5 }
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let cell = UITableViewCell(style: .subtitle, reuseIdentifier: "PlaybackToggleCell")
@@ -585,16 +585,24 @@ final class PlaybackSettingsViewController: UIViewController, UITableViewDataSou
         toggle.onTintColor = Theme.accent
         switch indexPath.row {
         case 0:
+            cell.textLabel?.text = L10n.t("Prefer music-only version", "Preferir versión solo audio")
+            cell.detailTextLabel?.text = L10n.t(
+                "Automatically play the official studio audio instead of music videos",
+                "Reproduce automáticamente la versión de estudio en lugar del videoclip"
+            )
+            toggle.isOn = LibraryStore.shared.preferMusicOnlyVersion
+            toggle.addTarget(self, action: #selector(handleToggleMusicOnly(_:)), for: .valueChanged)
+        case 1:
             cell.textLabel?.text = L10n.t("Infinite Autoplay", "Reproducción infinita")
             cell.detailTextLabel?.text = L10n.t("Automatically queue similar songs when the queue ends", "Busca canciones similares automáticamente al terminar")
             toggle.isOn = LibraryStore.shared.autoplayEnabled
             toggle.addTarget(self, action: #selector(handleToggleAutoplay(_:)), for: .valueChanged)
-        case 1:
+        case 2:
             cell.textLabel?.text = L10n.t("Don't Repeat Songs in Session", "No repetir canciones en esta sesión")
             cell.detailTextLabel?.text = L10n.t("Autoplay won't suggest songs already played this session", "La reproducción automática evitará canciones ya escuchadas")
             toggle.isOn = LibraryStore.shared.noRepeatInSession
             toggle.addTarget(self, action: #selector(handleToggleNoRepeat(_:)), for: .valueChanged)
-        case 2:
+        case 3:
             cell.textLabel?.text = L10n.t("Play Next on Swipe", "Reproducir siguiente al deslizar")
             cell.detailTextLabel?.text = L10n.t("When off, swiping adds the song to the end of the queue", "Si está desactivado, deslizar añade al final de la cola")
             toggle.isOn = LibraryStore.shared.swipeToPlayNext
@@ -609,6 +617,7 @@ final class PlaybackSettingsViewController: UIViewController, UITableViewDataSou
         return cell
     }
 
+    @objc private func handleToggleMusicOnly(_ sender: UISwitch) { LibraryStore.shared.preferMusicOnlyVersion = sender.isOn }
     @objc private func handleToggleAutoplay(_ sender: UISwitch) { LibraryStore.shared.autoplayEnabled = sender.isOn }
     @objc private func handleToggleNoRepeat(_ sender: UISwitch) { LibraryStore.shared.noRepeatInSession = sender.isOn }
     @objc private func handleToggleSwipePlayNext(_ sender: UISwitch) { LibraryStore.shared.swipeToPlayNext = sender.isOn }
