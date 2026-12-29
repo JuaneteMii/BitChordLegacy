@@ -12,7 +12,7 @@ A native **UIKit (Swift)** music client inspired by [BitChord](https://github.co
 - **True iOS 12.0+ support (`arm64`):** 100% pure UIKit with zero SwiftUI, Combine, or iOS 13–18-only APIs, plus bundled Apple SF Symbols (`@3x`) so it looks like an Apple-made app.
 - **Native iPad Layout:** Dedicated left navigation sidebar + two-column Apple Music Now Playing screen (album artwork & playback controls on the left, full-height synced lyrics or queue on the right).
 - **Clean Apple Music Library:** Minimalist category links (*Playlists*, *Artists*, *Albums*, *Songs*, *History*, *Downloaded*) with cover art inside every section and a 2-column (4-column on iPad) **Recently Added** artwork grid.
-- **Light, Dark & Automatic (System) Themes** + **Bilingual UI (English & Spanish)**.
+- **Light, Dark & Automatic (System) Themes** + **Multilingual UI**.
 - **HD Artwork Everywhere:** Automatically upgrades YouTube Music, JioSaavn, and album/artist thumbnails to crisp high-resolution (`1000×1000`) artwork.
 
 ### Choose between different iOS player styles
