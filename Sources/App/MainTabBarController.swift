@@ -2,6 +2,7 @@ import UIKit
 
 final class MainTabBarController: UITabBarController {
     private let miniPlayer = MiniPlayerBar()
+    private let playerTransition = NowPlayingTransitionDelegate()
 
     override var preferredStatusBarStyle: UIStatusBarStyle {
         return Theme.isLight ? .default : .lightContent
@@ -118,27 +119,34 @@ final class MainTabBarController: UITabBarController {
     private func setupMiniPlayer() {
         miniPlayer.translatesAutoresizingMaskIntoConstraints = false
         miniPlayer.onTap = { [weak self] in
+            guard let self = self else { return }
+            self.playerTransition.tabBarView = self.tabBar
+            self.playerTransition.miniPlayerView = self.miniPlayer
+            self.playerTransition.miniPlayerFrame = self.miniPlayer.frame
             switch LibraryStore.shared.playerStyle {
             case .ios12:
                 let classic = ClassicIOS12PlayerViewController()
                 if #available(iOS 13.0, *) {
                     classic.modalPresentationStyle = .pageSheet
                 } else {
-                    classic.modalPresentationStyle = .overFullScreen
+                    classic.modalPresentationStyle = .custom
+                    classic.transitioningDelegate = self.playerTransition
                 }
-                self?.present(classic, animated: true)
+                self.present(classic, animated: true)
             case .ios13:
                 let nowPlaying = NowPlayingViewController()
                 if #available(iOS 13.0, *) {
                     nowPlaying.modalPresentationStyle = .pageSheet
                 } else {
-                    nowPlaying.modalPresentationStyle = .overFullScreen
+                    nowPlaying.modalPresentationStyle = .custom
+                    nowPlaying.transitioningDelegate = self.playerTransition
                 }
-                self?.present(nowPlaying, animated: true)
+                self.present(nowPlaying, animated: true)
             case .modern:
                 let nowPlaying = NowPlayingViewController()
-                nowPlaying.modalPresentationStyle = .fullScreen
-                self?.present(nowPlaying, animated: true)
+                nowPlaying.modalPresentationStyle = .custom
+                nowPlaying.transitioningDelegate = self.playerTransition
+                self.present(nowPlaying, animated: true)
             }
         }
 

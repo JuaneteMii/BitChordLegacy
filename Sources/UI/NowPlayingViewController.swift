@@ -1055,6 +1055,25 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
             scheduleLyricsAutoHideTimer()
         }
 
+        let reduceAnim = LibraryStore.shared.reduceAnimations
+        var morphView: UIImageView?
+        if !reduceAnim {
+            view.layoutIfNeeded()
+            let largeFrame = artworkImageView.convert(artworkImageView.bounds, to: view)
+            let smallFrame = compactArtwork.convert(compactArtwork.bounds, to: view)
+            if largeFrame.width > 20 && smallFrame.width > 20 {
+                let mv = UIImageView(image: artworkImageView.image ?? compactArtwork.image)
+                mv.contentMode = .scaleAspectFill
+                mv.clipsToBounds = true
+                mv.frame = showingOverlay ? largeFrame : smallFrame
+                mv.layer.cornerRadius = showingOverlay ? 12 : 8
+                view.addSubview(mv)
+                morphView = mv
+                artworkImageView.alpha = 0
+                compactArtwork.alpha = 0
+            }
+        }
+
         if showingOverlay {
             lyricsContainerView.isHidden = false
             lyricsView.isHidden = (mode != .lyrics)
@@ -1072,10 +1091,10 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
         }
 
         UIView.animate(
-            withDuration: LibraryStore.shared.reduceAnimations ? 0.01 : 0.30,
+            withDuration: reduceAnim ? 0.01 : 0.38,
             delay: 0,
-            usingSpringWithDamping: 0.88,
-            initialSpringVelocity: 0.3,
+            usingSpringWithDamping: 0.86,
+            initialSpringVelocity: 0.45,
             options: [.allowUserInteraction],
             animations: {
                 self.artworkContainer.alpha = showingOverlay ? 0 : 1
@@ -1084,6 +1103,14 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 self.compactHeader.alpha = showingOverlay ? 1 : 0
                 self.queueHeaderBar.alpha = showQueueHeader ? 1 : 0
 
+                if let mv = morphView {
+                    let targetFrame = showingOverlay
+                        ? self.compactArtwork.convert(self.compactArtwork.bounds, to: self.view)
+                        : self.artworkImageView.convert(self.artworkImageView.bounds, to: self.view)
+                    mv.frame = targetFrame
+                    mv.layer.cornerRadius = showingOverlay ? 8 : 12
+                }
+
                 self.lyricsToggleButton.backgroundColor = (self.mode == .lyrics) ? UIColor.white : .clear
                 self.lyricsToggleButton.tintColor = (self.mode == .lyrics) ? .black : UIColor(white: 1.0, alpha: 0.72)
 
@@ -1091,6 +1118,9 @@ final class NowPlayingViewController: UIViewController, UITableViewDataSource, U
                 self.queueToggleButton.tintColor = (self.mode == .queue) ? .black : UIColor(white: 1.0, alpha: 0.72)
             },
             completion: { _ in
+                morphView?.removeFromSuperview()
+                self.artworkImageView.alpha = 1
+                self.compactArtwork.alpha = 1
                 self.artworkContainer.isHidden = showingOverlay
                 self.trackInfoStack.isHidden = showingOverlay
                 self.compactHeader.isHidden = !showingOverlay
