@@ -16,6 +16,7 @@ final class MiniPlayerBar: UIView {
 
     private var imageTask: URLSessionDataTask?
     private var lastTrackId: String?
+    private var didTriggerSwipeOpen = false
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -127,6 +128,8 @@ final class MiniPlayerBar: UIView {
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleBarTap))
         addGestureRecognizer(tap)
+        let swipeUpPan = UIPanGestureRecognizer(target: self, action: #selector(handleBarSwipeUp(_:)))
+        addGestureRecognizer(swipeUpPan)
         applyTheme()
     }
 
@@ -205,6 +208,24 @@ final class MiniPlayerBar: UIView {
 
     @objc private func handleNext() {
         AudioPlayerManager.shared.nextTrack()
+    }
+
+    @objc private func handleBarSwipeUp(_ pan: UIPanGestureRecognizer) {
+        switch pan.state {
+        case .began:
+            didTriggerSwipeOpen = false
+        case .changed:
+            guard !didTriggerSwipeOpen else { return }
+            let tr = pan.translation(in: self)
+            if tr.y < -14 && abs(tr.y) > abs(tr.x) {
+                didTriggerSwipeOpen = true
+                onTap?()
+            }
+        case .ended, .cancelled, .failed:
+            didTriggerSwipeOpen = false
+        default:
+            break
+        }
     }
 
     @objc private func handleBarTap() {

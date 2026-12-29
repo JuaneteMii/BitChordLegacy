@@ -76,6 +76,16 @@ final class NowPlayingTransitionDelegate: NSObject, UIViewControllerTransitionin
         let startArtRect = playerArtView?.convert(playerArtView?.bounds ?? .zero, to: container) ?? .zero
         let startShadow = playerShadowContainer?.layer.shadowOpacity ?? 0.55
 
+        let placeholder = IconFactory.artworkPlaceholder
+        let isRealImage: (UIImage?) -> Bool = { img in
+            guard let img = img else { return false }
+            if let ph = placeholder, img.isEqual(ph) { return false }
+            return true
+        }
+        let chosenArt: UIImage? = isRealImage(playerArtView?.image)
+            ? playerArtView?.image
+            : (isRealImage(miniArtView?.image) ? miniArtView?.image : placeholder)
+
         var morphWrapper: UIView?
         var morphImage: UIImageView?
         if !LibraryStore.shared.reduceAnimations && startArtRect.width > 24 {
@@ -91,7 +101,7 @@ final class NowPlayingTransitionDelegate: NSObject, UIViewControllerTransitionin
             img.contentMode = .scaleAspectFill
             img.clipsToBounds = true
             img.layer.cornerRadius = startArtRect.width > 100 ? 12 : 8
-            img.image = playerArtView?.image ?? miniArtView?.image ?? IconFactory.artworkPlaceholder
+            img.image = chosenArt
             wrap.addSubview(img)
 
             container.addSubview(wrap)
@@ -218,9 +228,9 @@ final class NowPlayingTransitionDelegate: NSObject, UIViewControllerTransitionin
                 self.activeSession = nil
 
                 if shouldDismiss {
+                    vc.view.isHidden = true
+                    vc.view.alpha = 0
                     session.dimView?.removeFromSuperview()
-                    vc.view.transform = .identity
-                    vc.view.alpha = 1
                     vc.dismiss(animated: false)
                 }
             }
@@ -322,6 +332,21 @@ private final class NowPlayingSpringAnimator: NSObject, UIViewControllerAnimated
             let playerShadowContainer = morphTarget?.morphArtworkShadowContainer
             let playerArtTargetRect = playerArtView?.convert(playerArtView?.bounds ?? .zero, to: container) ?? .zero
 
+            let placeholder = IconFactory.artworkPlaceholder
+            let isRealImage: (UIImage?) -> Bool = { img in
+                guard let img = img else { return false }
+                if let ph = placeholder, img.isEqual(ph) { return false }
+                return true
+            }
+            // When opening from MiniPlayer, MiniPlayer already holds the loaded album art while
+            // NowPlayingViewController was just created and may still show the placeholder.
+            let chosenOpenArt: UIImage? = isRealImage(miniArtView?.image)
+                ? miniArtView?.image
+                : (isRealImage(playerArtView?.image) ? playerArtView?.image : placeholder)
+            if !isRealImage(playerArtView?.image), let chosen = chosenOpenArt {
+                playerArtView?.image = chosen
+            }
+
             var morphWrapper: UIView?
             var morphImage: UIImageView?
             if !LibraryStore.shared.reduceAnimations && playerArtTargetRect.width > 40 {
@@ -336,7 +361,7 @@ private final class NowPlayingSpringAnimator: NSObject, UIViewControllerAnimated
                 img.contentMode = .scaleAspectFill
                 img.clipsToBounds = true
                 img.layer.cornerRadius = 7
-                img.image = playerArtView?.image ?? miniArtView?.image ?? IconFactory.artworkPlaceholder
+                img.image = chosenOpenArt
                 wrap.addSubview(img)
 
                 morphWrapper = wrap
@@ -453,8 +478,8 @@ private final class NowPlayingSpringAnimator: NSObject, UIViewControllerAnimated
                     playerShadowContainer?.layer.shadowOpacity = 0.55
                     miniArtView?.alpha = 1
                     dim?.removeFromSuperview()
-                    fromVC.view.transform = .identity
-                    fromVC.view.alpha = 1
+                    fromVC.view.isHidden = true
+                    fromVC.view.alpha = 0
                     transitionContext.completeTransition(!transitionContext.transitionWasCancelled)
                 }
             )
